@@ -111,10 +111,12 @@ Saude_Familiar/
         │   │   │   ├── cirurgias-internacoes/page.tsx # Tela dedicada unificada + médico + anexos
         │   │   │   ├── historico-familiar/page.tsx    # Tela dedicada agrupada por parentesco + "Copiar de outro perfil"
         │   │   │   ├── dossie/page.tsx        # Prévia limpa + Exportação PDF (jsPDF)
-        │   │   │   ├── familia/page.tsx       # Núcleos + Membros/Papéis + Convites + Gestão de Laboratórios
+        │   │   │   ├── laboratorios/page.tsx  # Tela dedicada de Laboratórios e Clínicas padronizados
+        │   │   │   ├── familia/page.tsx       # Núcleos + Membros/Papéis + Convites
         │   │   │   └── privacidade/page.tsx   # LGPD: Aviso + Exportar JSON + Auditoria + Excluir Perfil em Cascata
         │   │   └── api/
-        │   │       ├── exams/extract/route.ts         # Extração Gemini 2.5 Flash com validação de token e consentimento
+        │   │       ├── exams/extract/route.ts         # Extração de exames via Gemini 2.5 Flash
+        │   │       ├── vaccines/extract/route.ts      # Importação de carteirinha de vacinação via Gemini 2.5 Flash
         │   │       └── families/invite/accept/route.ts # Aceite seguro de convite via Firebase Admin
         │   ├── components/
         │   │   ├── layout/                    # AppShell, ProfileSwitcher, DesktopSidebar, MobileBottomNav, QuickActionFab

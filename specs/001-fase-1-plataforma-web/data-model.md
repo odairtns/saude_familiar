@@ -76,10 +76,10 @@ Todos os documentos clínicos são isolados sob `families/{familyId}/...` no Clo
 | Campo | Tipo | Obrigatório | Regra / Validação |
 | :--- | :--- | :---: | :--- |
 | `id` | `string` | Sim | UUID |
-| `category` | `'medical' \| 'therapy'` | Sim | Filtra lista pré-preenchida de especialidades |
+| `category` | `'medical' \| 'therapy' \| 'dental'` | Sim | Filtra lista pré-preenchida de especialidades (Médico, Terapeuta ou Odontologia/Dentista) |
 | `name` | `string` | Sim | 2..120 chars |
-| `specialty` | `string` | Sim | Catálogo `medicalSpecialties` ou `therapySpecialties` + personalizado |
-| `registryType` | `'CRM' \| 'CRP' \| 'CREFITO' \| 'CRFa' \| 'CRN' \| 'Outro'` | Não | Conselho profissional |
+| `specialty` | `string` | Sim | Catálogo `medicalSpecialties`, `therapySpecialties` ou `dentalSpecialties` + personalizado |
+| `registryType` | `'CRM' \| 'CRP' \| 'CREFITO' \| 'CRFa' \| 'CRN' \| 'CRO' \| 'Outro'` | Não | Conselho profissional |
 | `registryNumber` | `string` | Não | Número/UF do conselho |
 | `phone` | `string` | Não | Telefone |
 | `whatsapp` | `string` | Não | Número para atalho direto WhatsApp |
@@ -104,7 +104,7 @@ Todos os documentos clínicos são isolados sob `families/{familyId}/...` no Clo
 - `id`, `examId`, `profileId`, `labId?`, `labName?`, `biomarkerCode` (normalizado via `biomarkerCatalog`), `biomarkerStandardName`, `rawName`, `valueNumeric?`, `valueText?`, `unit`, `refMin?`, `refMax?`, `isOutOfRange` (`boolean`, calculado quando `valueNumeric` e limites existem), `measuredAt` (`YYYY-MM-DD`), `createdAt`.
 
 ### 1.8 `families/{familyId}/medications/{medicationId}`
-- `id`, `profileId`, `professionalId?`, `professionalName?`, `name`, `dosage`, `frequency`, `startDate` (`YYYY-MM-DD`), `endDate?`, `isActive` (`boolean`), `sideEffects` (`string`), `notes`, `createdAt`, `updatedAt`.
+- `id`, `profileId`, `professionalId?`, `professionalName?`, `name`, `dosage`, `frequency`, `reason?` *(motivo/indicação exibido discretamente no subtítulo do card)*, `startDate` (`YYYY-MM-DD`), `endDate?`, `isActive` (`boolean`), `sideEffects` (`string`), `notes`, `createdAt`, `updatedAt`.
 - **Transição:** `isActive: true` (*Em Uso*) ↔ `isActive: false` (*Histórico Completo*, preservando `sideEffects` e `professionalName`).
 
 ### 1.9 `families/{familyId}/vaccines/{vaccineId}`
@@ -135,7 +135,8 @@ Todos os documentos clínicos são isolados sob `families/{familyId}/...` no Clo
 - **`birthTypes`:** `Normal`, `Cesárea`, `Fórceps`, `Outro`.
 - **`medicalSpecialties`:** `Pediatra`, `Endocrinologista`, `Hematologista`, `Otorrinolaringologista`, `Clínico Geral`, `Cardiologista`, `Neurologista`, `Neuropediatra`, `Oftalmologista`, `Dermatologista`, `Ortopedista`, `Ginecologista / Obstetra`, `Pneumologista`, `Gastroenterologista`, `Psiquiatra`, `Geneticista`, `Alergista / Imunologista`, `Urologista`, `Outra`.
 - **`therapySpecialties`:** `Fisioterapia`, `Fonoaudiologia`, `Terapia Ocupacional (TO)`, `Psicologia`, `Nutrição`, `Psicopedagogia`, `Musicoterapia`, `Equoterapia`, `Outra`.
-- **`examTypes`:** `Hemograma Completo`, `Perfil Tireoidiano (TSH / T4 Livre)`, `Perfil Lipídico`, `Glicemia / HbA1c`, `Vitaminas e Ferro (Vit D, B12, Ferritina)`, `Função Renal e Hepática`, `Urina / Fezes`, `Raio-X`, `Ultrassonografia`, `Ressonância Magnética`, `Tomografia`, `Eletrocardiograma / Ecocardiograma`, `Audiometria / BERA`, `Laudo Médico / Relatório Terapêutico`, `Outro`.
+- **`dentalSpecialties`:** `Dentista Clínico Geral`, `Odontopediatra`, `Ortodontista`, `Endodontista`, `Periodontista`, `Cirurgião Bucomaxilofacial`, `Implantodontista`, `Outra`.
+- **`examTypes`:** `Painel / Múltiplos Exames (Opcional)`, `Hemograma Completo`, `Perfil Tireoidiano (TSH / T4 Livre)`, `Perfil Lipídico`, `Glicemia / HbA1c`, `Vitaminas e Ferro (Vit D, B12, Ferritina)`, `Função Renal e Hepática`, `Urina / Fezes`, `Raio-X`, `Ultrassonografia`, `Ressonância Magnética`, `Tomografia`, `Eletrocardiograma / Ecocardiograma`, `Audiometria / BERA`, `Laudo Médico / Relatório Terapêutico`, `Outro`.
 - **`defaultLabs`:** `Fleury`, `Delboni`, `Lavoisier`, `Sabin`, `Dasa`, `Hermes Pardini`, `Rede Pública / SUS`.
 - **`familyHistoryConditions`:** `Diabetes`, `Hipertensão`, `Cardiopatia`, `Câncer`, `Tireoide`, `Asma / Alergia`, `Autoimune`, `Hematológica`, `Neurológica`, `Saúde Mental`, `Outra`.
 - **`kinshipDegrees`:** `Pai`, `Mãe`, `Irmão(ã)`, `Avô Materno`, `Avó Materna`, `Avô Paterno`, `Avó Paterna`, `Tio(a) Materno(a)`, `Tio(a) Paterno(a)`, `Outro`.

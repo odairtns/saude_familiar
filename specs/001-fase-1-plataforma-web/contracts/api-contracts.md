@@ -54,6 +54,40 @@ Processa um PDF/imagem de exame laboratorial via Gemini API no servidor, normali
 
 ---
 
+## 1b. `POST /api/vaccines/extract` — Importação Assistida de Carteirinha de Vacinação
+
+Processa foto ou PDF de uma carteirinha de vacinação via Gemini API no servidor e retorna uma lista estruturada de vacinas/doses identificadas para conferência, edição e gravação em lote pelo usuário (nunca grava automaticamente no banco).
+
+### Request
+- **Headers:** `Authorization: Bearer <firebase-id-token>`, `Content-Type: multipart/form-data`
+- **Form Fields:**
+  - `file`: imagem ou PDF (`application/pdf`, `image/jpeg`, `image/png`, `image/webp`, máx. `10 MB`)
+  - `privacyConsent`: `"true"` *(obrigatório)*
+
+### Response `200 OK`
+```json
+{
+  "warnings": [],
+  "vaccines": [
+    {
+      "name": "Tríplice Viral (SCR)",
+      "dose": "1ª dose",
+      "appliedDate": "2023-05-14",
+      "nextDoseDate": "2023-08-14",
+      "lot": "234AB",
+      "manufacturer": "Bio-Manguinhos",
+      "location": "UBS Central",
+      "notes": ""
+    }
+  ]
+}
+```
+
+### Error Responses
+- Mesma matriz de erros de `POST /api/exams/extract` (`400`, `401`, `413`, `422` com `fallbackToManual: true`, `503`).
+
+---
+
 ## 2. `POST /api/families/invite/accept` — Aceite Seguro de Convite Familiar
 
 Valida um código de convite emitido por um `admin` e vincula atomicamente o usuário autenticado ao núcleo familiar com o papel definido no convite.

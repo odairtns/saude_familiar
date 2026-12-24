@@ -1,0 +1,293 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  DEMO_USER,
+  DemoHealthRepository,
+  FirebaseHealthRepository,
+  type Family,
+  type HealthDataRepository,
+  type HealthProfile
+} from "@saude-familiar/core";
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User
+} from "firebase/auth";
+import { getFirebaseClient, isFirebaseConfigured } from "./firebase-client";
+
+export interface SessionUser {
+  uid: string;
+  displayName: string;
+  email: string;
+  isDemo: boolean;
+}
+
+interface AppContextValue {
+  user: SessionUser | null;
+  loading: boolean;
+  isDemo: boolean;
+  isOffline: boolean;
+  firebaseReady: boolean;
+  theme: "light" | "dark";
+  toggleTheme: () => void;
+  repository: HealthDataRepository;
+  families: Family[];
+  activeFamily: Family | null;
+  profiles: HealthProfile[];
+  activeProfile: HealthProfile | null;
+  selectFamily: (familyId: string) => void;
+  selectProfile: (profileId: string) => void;
+  refreshData: () => Promise<void>;
+  getIdToken: () => Promise<string | null>;
+  enterDemoMode: () => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+const THEME_KEY = "saude_familiar_v2_theme";
+const DEMO_FLAG_KEY = "saude_familiar_v2_demo_active";
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [isOffline, setIsOffline] = useState(false);
+
+  const [families, setFamilies] = useState<Family[]>([]);
+  const [activeFamilyId, setActiveFamilyId] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<HealthProfile[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+
+  const demoRepo = useMemo(() => new DemoHealthRepository(), []);
+  const firebaseClient = useMemo(() => getFirebaseClient(), []);
+  const firebaseReady = isFirebaseConfigured();
+
+  const repository: HealthDataRepository = useMemo(() => {
+    if (user && !user.isDemo && firebaseClient) {
+      return new FirebaseHealthRepository(firebaseClient.db, firebaseClient.storage);
+    }
+    return demoRepo;
+  }, [user, firebaseClient, demoRepo]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const savedTheme = window.localStorage.getItem(THEME_KEY);
+    const nextTheme = savedTheme === "dark" ? "dark" : "light";
+    setTheme(nextTheme);
+    document.documentElement.classList.toggle("dark", nextTheme === "dark");
+
+    const updateOnline = () => setIsOffline(!navigator.onLine);
+    updateOnline();
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOnline);
+    return () => {
+      window.removeEventListener("online", updateOnline);
+      window.removeEventListener("offline", updateOnline);
+    };
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "light" ? "dark" : "light";
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(THEME_KEY, next);
+        document.documentElement.classList.toggle("dark", next === "dark");
+      }
+      return next;
+    });
+  }, []);
+
+  const loadFamiliesAndProfiles = useCallback(
+    async (session: SessionUser, repo: HealthDataRepository) => {
+      let userFamilies = await repo.listUserFamilies(session.uid);
+      if (userFamilies.length === 0) {
+        const created = await repo.createFamily({
+          name: `Família de ${session.displayName.split(" ")[0]}`,
+          createdBy: session.uid,
+          displayName: session.displayName,
+          email: session.email
+        });
+        userFamilies = [created];
+      }
+      setFamilies(userFamilies);
+      const chosenFamilyId =
+        activeFamilyId && userFamilies.some((f) => f.id === activeFamilyId)
+          ? activeFamilyId
+          : userFamilies[0].id;
+      setActiveFamilyId(chosenFamilyId);
+
+      const famProfiles = await repo.listProfiles(chosenFamilyId);
+      setProfiles(famProfiles);
+      const chosenProfileId =
+        activeProfileId && famProfiles.some((p) => p.id === activeProfileId)
+          ? activeProfileId
+          : (famProfiles[0]?.id ?? null);
+      setActiveProfileId(chosenProfileId);
+    },
+    [activeFamilyId, activeProfileId]
+  );
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.localStorage.getItem(DEMO_FLAG_KEY) === "true") {
+      const demoSession: SessionUser = { ...DEMO_USER, isDemo: true };
+      setUser(demoSession);
+      void loadFamiliesAndProfiles(demoSession, demoRepo).finally(() => setLoading(false));
+      return;
+    }
+
+    if (!firebaseClient) {
+      setLoading(false);
+      return;
+    }
+
+    const unsub = onAuthStateChanged(firebaseClient.auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      if (fbUser) {
+        const session: SessionUser = {
+          uid: fbUser.uid,
+          displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Usuário",
+          email: fbUser.email || "",
+          isDemo: false
+        };
+        setUser(session);
+        const repo = new FirebaseHealthRepository(firebaseClient.db, firebaseClient.storage);
+        await loadFamiliesAndProfiles(session, repo);
+      } else {
+        setUser(null);
+        setFamilies([]);
+        setProfiles([]);
+      }
+      setLoading(false);
+    });
+
+    return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firebaseClient]);
+
+  const refreshData = useCallback(async () => {
+    if (!user) return;
+    await loadFamiliesAndProfiles(user, repository);
+  }, [user, repository, loadFamiliesAndProfiles]);
+
+  const selectFamily = useCallback(
+    (familyId: string) => {
+      setActiveFamilyId(familyId);
+      void repository.listProfiles(familyId).then((famProfiles) => {
+        setProfiles(famProfiles);
+        setActiveProfileId(famProfiles[0]?.id ?? null);
+      });
+    },
+    [repository]
+  );
+
+  const selectProfile = useCallback((profileId: string) => {
+    setActiveProfileId(profileId);
+  }, []);
+
+  const enterDemoMode = useCallback(async () => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(DEMO_FLAG_KEY, "true");
+    }
+    const demoSession: SessionUser = { ...DEMO_USER, isDemo: true };
+    setUser(demoSession);
+    await loadFamiliesAndProfiles(demoSession, demoRepo);
+  }, [demoRepo, loadFamiliesAndProfiles]);
+
+  const signInWithGoogle = useCallback(async () => {
+    if (!firebaseClient) throw new Error("Firebase não configurado neste ambiente.");
+    if (typeof window !== "undefined") window.localStorage.removeItem(DEMO_FLAG_KEY);
+    await signInWithPopup(firebaseClient.auth, firebaseClient.googleProvider);
+  }, [firebaseClient]);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      if (!firebaseClient) throw new Error("Firebase não configurado neste ambiente.");
+      if (typeof window !== "undefined") window.localStorage.removeItem(DEMO_FLAG_KEY);
+      await signInWithEmailAndPassword(firebaseClient.auth, email, password);
+    },
+    [firebaseClient]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (name: string, email: string, password: string) => {
+      if (!firebaseClient) throw new Error("Firebase não configurado neste ambiente.");
+      if (typeof window !== "undefined") window.localStorage.removeItem(DEMO_FLAG_KEY);
+      const cred = await createUserWithEmailAndPassword(firebaseClient.auth, email, password);
+      await updateProfile(cred.user, { displayName: name });
+    },
+    [firebaseClient]
+  );
+
+  const logout = useCallback(async () => {
+    if (typeof window !== "undefined") window.localStorage.removeItem(DEMO_FLAG_KEY);
+    if (firebaseClient && firebaseUser) {
+      await signOut(firebaseClient.auth);
+    }
+    setUser(null);
+    setFamilies([]);
+    setProfiles([]);
+    setActiveFamilyId(null);
+    setActiveProfileId(null);
+  }, [firebaseClient, firebaseUser]);
+
+  const getIdToken = useCallback(async () => {
+    if (!firebaseUser) return null;
+    return firebaseUser.getIdToken();
+  }, [firebaseUser]);
+
+  const activeFamily = useMemo(
+    () => families.find((f) => f.id === activeFamilyId) ?? families[0] ?? null,
+    [families, activeFamilyId]
+  );
+
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) ?? profiles[0] ?? null,
+    [profiles, activeProfileId]
+  );
+
+  return (
+    <AppContext.Provider
+      value={{
+        user,
+        loading,
+        isDemo: Boolean(user?.isDemo),
+        isOffline,
+        firebaseReady,
+        theme,
+        toggleTheme,
+        repository,
+        families,
+        activeFamily,
+        profiles,
+        activeProfile,
+        selectFamily,
+        selectProfile,
+        refreshData,
+        getIdToken,
+        enterDemoMode,
+        signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        logout
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error("useApp deve ser usado dentro de AppProvider.");
+  return ctx;
+}

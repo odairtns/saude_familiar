@@ -1,0 +1,16 @@
+{
+  "name": "saude-familiar-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=@saude-familiar/web run dev",
+    "build": "npm --workspace=@saude-familiar/web run build",
+    "test": "npm --workspace=@saude-familiar/core test && npm --workspace=@saude-familiar/web test",
+    "test:core": "npm --workspace=@saude-familiar/core test",
+    "test:web": "npm --workspace=@saude-familiar/web test",
+    "typecheck": "npm --workspace=@saude-familiar/core run typecheck && npm --workspace=@saude-familiar/web run typecheck"
+  }
+}
