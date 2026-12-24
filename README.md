@@ -35,15 +35,21 @@ cd apps/mobile
 npx.cmd eas-cli build --platform android --profile preview
 ```
 
-## Testes e Build
+## Testes, Verificação Integrada e Build
 
 ```powershell
-npm.cmd --workspace=@saude-familiar/core test
-npm.cmd --workspace=@saude-familiar/web test
-npm.cmd --workspace=@saude-familiar/mobile test
-npm.cmd --workspace=@saude-familiar/mobile run typecheck
-npm.cmd --workspace=@saude-familiar/web run build
+# Comando único com os 8 portões de qualidade (typecheck, testes, segurança, build Web e bundle Android)
+npm.cmd run verify:all
+
+# Diagnóstico de prontidão de variáveis e segurança (use --strict antes do deploy real)
+npm.cmd run verify:readiness
 ```
+
+## Documentação Operacional (Fase 3)
+
+- [Guia de Publicação Gratuita (Firebase + Gemini + Vercel + EAS APK)](./docs/DEPLOY_GRATUITO.md)
+- [Checklist de Smoke Test em Produção (Web + Android)](./docs/SMOKE_TEST_PRODUCAO.md)
+- [Manual Operacional da Família (Papéis, Backup JSON e Continuidade)](./docs/MANUAL_FAMILIA.md)
 
 ## Configuração de Produção Gratuita (Firebase + Vercel + Gemini)
 

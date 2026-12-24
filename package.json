@@ -13,7 +13,9 @@
     "test:core": "npm --workspace=@saude-familiar/core test",
     "test:web": "npm --workspace=@saude-familiar/web test",
     "test:mobile": "npm --workspace=@saude-familiar/mobile test",
-    "typecheck": "npm --workspace=@saude-familiar/core run typecheck && npm --workspace=@saude-familiar/web run typecheck && npm --workspace=@saude-familiar/mobile run typecheck"
+    "typecheck": "npm --workspace=@saude-familiar/core run typecheck && npm --workspace=@saude-familiar/web run typecheck && npm --workspace=@saude-familiar/mobile run typecheck",
+    "verify:readiness": "node scripts/verify-readiness.mjs",
+    "verify:all": "node scripts/verify-all.mjs"
   },
   "devDependencies": {
     "@types/react": "~19.3.0"
