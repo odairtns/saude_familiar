@@ -5,11 +5,18 @@ node_modules/
 
 # Builds & caches
 .next/
+.expo/
 out/
 dist/
 build/
 coverage/
 *.tsbuildinfo
+*.apk
+*.aab
+*.jks
+*.p8
+*.p12
+*.mobileprovision
 
 # Environment & secrets
 .env

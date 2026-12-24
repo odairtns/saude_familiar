@@ -7,10 +7,20 @@
   ],
   "scripts": {
     "dev": "npm --workspace=@saude-familiar/web run dev",
+    "dev:mobile": "npm --workspace=@saude-familiar/mobile run start",
     "build": "npm --workspace=@saude-familiar/web run build",
-    "test": "npm --workspace=@saude-familiar/core test && npm --workspace=@saude-familiar/web test",
+    "test": "npm --workspace=@saude-familiar/core test && npm --workspace=@saude-familiar/web test && npm --workspace=@saude-familiar/mobile test",
     "test:core": "npm --workspace=@saude-familiar/core test",
     "test:web": "npm --workspace=@saude-familiar/web test",
-    "typecheck": "npm --workspace=@saude-familiar/core run typecheck && npm --workspace=@saude-familiar/web run typecheck"
+    "test:mobile": "npm --workspace=@saude-familiar/mobile test",
+    "typecheck": "npm --workspace=@saude-familiar/core run typecheck && npm --workspace=@saude-familiar/web run typecheck && npm --workspace=@saude-familiar/mobile run typecheck"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "@types/react": "~19.3.0"
   }
 }

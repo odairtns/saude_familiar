@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Saúde Familiar",
+    "slug": "saude-familiar",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "scheme": "saudefamiliar",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.saudefamiliar.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0D9488"
+      },
+      "permissions": [
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Permitir acesso à câmera para fotografar exames e carteirinhas de vacinação.",
+          "photosPermission": "Permitir acesso às fotos para anexar exames e comprovantes."
+        }
+      ],
+      "@react-native-community/datetimepicker"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

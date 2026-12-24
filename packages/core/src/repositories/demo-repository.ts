@@ -41,17 +41,47 @@ import type {
 
 const STORAGE_KEY = "saude_familiar_v2_demo_store";
 
+function deepClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 export class DemoHealthRepository implements HealthDataRepository {
   private state: DemoStoreState;
+  private onStateChange?: (state: DemoStoreState) => void;
 
-  constructor(initialState?: DemoStoreState) {
-    this.state = initialState ? structuredClone(initialState) : this.loadFromStorage();
+  constructor(
+    initialState?: DemoStoreState,
+    options?: { onStateChange?: (state: DemoStoreState) => void }
+  ) {
+    this.onStateChange = options?.onStateChange;
+    this.state = initialState ? deepClone(initialState) : this.loadFromStorage();
+  }
+
+  public getStateSnapshot(): DemoStoreState {
+    return deepClone(this.state);
+  }
+
+  public hydrateState(nextState: DemoStoreState): void {
+    this.state = deepClone(nextState);
+  }
+
+  private getBrowserStorage():
+    | { getItem(key: string): string | null; setItem(key: string, value: string): void }
+    | undefined {
+    const g = globalThis as unknown as {
+      localStorage?: {
+        getItem(key: string): string | null;
+        setItem(key: string, value: string): void;
+      };
+    };
+    return g.localStorage;
   }
 
   private loadFromStorage(): DemoStoreState {
-    if (typeof window !== "undefined" && window.localStorage) {
+    const storage = this.getBrowserStorage();
+    if (storage) {
       try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
+        const raw = storage.getItem(STORAGE_KEY);
         if (raw) {
           return JSON.parse(raw) as DemoStoreState;
         }
@@ -63,9 +93,17 @@ export class DemoHealthRepository implements HealthDataRepository {
   }
 
   private persist(): void {
-    if (typeof window !== "undefined" && window.localStorage) {
+    if (this.onStateChange) {
       try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+        this.onStateChange(this.getStateSnapshot());
+      } catch {
+        // Ignore custom persistence errors
+      }
+    }
+    const storage = this.getBrowserStorage();
+    if (storage) {
+      try {
+        storage.setItem(STORAGE_KEY, JSON.stringify(this.state));
       } catch {
         // Ignore storage quota errors in demo mode
       }
