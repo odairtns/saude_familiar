@@ -45,8 +45,9 @@ npm.cmd run verify:all
 npm.cmd run verify:readiness
 ```
 
-## Documentação Operacional (Fase 3)
+## Documentação Funcional e Operacional
 
+- **[Visão Geral Funcional do Aplicativo (Não Técnico)](./docs/VISAO_GERAL.md)** — resumo completo das funcionalidades para familiares e usuários finais.
 - [Guia de Publicação Gratuita (Firebase + Gemini + Vercel + EAS APK)](./docs/DEPLOY_GRATUITO.md)
 - [Checklist de Smoke Test em Produção (Web + Android)](./docs/SMOKE_TEST_PRODUCAO.md)
 - [Manual Operacional da Família (Papéis, Backup JSON e Continuidade)](./docs/MANUAL_FAMILIA.md)
