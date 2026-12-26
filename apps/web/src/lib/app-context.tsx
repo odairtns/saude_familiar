@@ -30,6 +30,7 @@ export interface SessionUser {
 interface AppContextValue {
   user: SessionUser | null;
   loading: boolean;
+  initError: string | null;
   isDemo: boolean;
   isOffline: boolean;
   firebaseReady: boolean;
@@ -61,6 +62,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [initError, setInitError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(false);
 
   const [families, setFamilies] = useState<Family[]>([]);
@@ -109,30 +111,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const loadFamiliesAndProfiles = useCallback(
     async (session: SessionUser, repo: HealthDataRepository) => {
-      let userFamilies = await repo.listUserFamilies(session.uid);
-      if (userFamilies.length === 0) {
-        const created = await repo.createFamily({
-          name: `Família de ${session.displayName.split(" ")[0]}`,
-          createdBy: session.uid,
-          displayName: session.displayName,
-          email: session.email
-        });
-        userFamilies = [created];
-      }
-      setFamilies(userFamilies);
-      const chosenFamilyId =
-        activeFamilyId && userFamilies.some((f) => f.id === activeFamilyId)
-          ? activeFamilyId
-          : userFamilies[0].id;
-      setActiveFamilyId(chosenFamilyId);
+      setInitError(null);
+      try {
+        let userFamilies = await repo.listUserFamilies(session.uid);
+        if (userFamilies.length === 0) {
+          const created = await repo.createFamily({
+            name: `Família de ${session.displayName.split(" ")[0]}`,
+            createdBy: session.uid,
+            displayName: session.displayName,
+            email: session.email
+          });
+          userFamilies = [created];
+        }
+        setFamilies(userFamilies);
+        const chosenFamilyId =
+          activeFamilyId && userFamilies.some((f) => f.id === activeFamilyId)
+            ? activeFamilyId
+            : userFamilies[0].id;
+        setActiveFamilyId(chosenFamilyId);
 
-      const famProfiles = await repo.listProfiles(chosenFamilyId);
-      setProfiles(famProfiles);
-      const chosenProfileId =
-        activeProfileId && famProfiles.some((p) => p.id === activeProfileId)
-          ? activeProfileId
-          : (famProfiles[0]?.id ?? null);
-      setActiveProfileId(chosenProfileId);
+        const famProfiles = await repo.listProfiles(chosenFamilyId);
+        setProfiles(famProfiles);
+        const chosenProfileId =
+          activeProfileId && famProfiles.some((p) => p.id === activeProfileId)
+            ? activeProfileId
+            : (famProfiles[0]?.id ?? null);
+        setActiveProfileId(chosenProfileId);
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Não foi possível carregar os dados do seu núcleo familiar.";
+        setInitError(msg);
+        console.error("[SaudeFamiliar] Erro ao carregar núcleo familiar:", err);
+      }
     },
     [activeFamilyId, activeProfileId]
   );
@@ -151,23 +163,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     const unsub = onAuthStateChanged(firebaseClient.auth, async (fbUser) => {
-      setFirebaseUser(fbUser);
-      if (fbUser) {
-        const session: SessionUser = {
-          uid: fbUser.uid,
-          displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Usuário",
-          email: fbUser.email || "",
-          isDemo: false
-        };
-        setUser(session);
-        const repo = new FirebaseHealthRepository(firebaseClient.db, firebaseClient.storage);
-        await loadFamiliesAndProfiles(session, repo);
-      } else {
-        setUser(null);
-        setFamilies([]);
-        setProfiles([]);
+      try {
+        setFirebaseUser(fbUser);
+        if (fbUser) {
+          const session: SessionUser = {
+            uid: fbUser.uid,
+            displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Usuário",
+            email: fbUser.email || "",
+            isDemo: false
+          };
+          setUser(session);
+          const repo = new FirebaseHealthRepository(firebaseClient.db, firebaseClient.storage);
+          await loadFamiliesAndProfiles(session, repo);
+        } else {
+          setUser(null);
+          setFamilies([]);
+          setProfiles([]);
+          setInitError(null);
+        }
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => unsub();
@@ -260,6 +276,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         loading,
+        initError,
         isDemo: Boolean(user?.isDemo),
         isOffline,
         firebaseReady,

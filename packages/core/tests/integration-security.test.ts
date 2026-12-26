@@ -111,8 +111,9 @@ describe("Fase 3 — Testes Integrados de Segurança Multi-Família, Papéis, LG
       "utf8"
     );
 
-    // Firestore: isolamento por families/{familyId}, papéis e auditLogs imutáveis
+    // Firestore: isolamento por families/{familyId}, compatibilidade com array-contains em memberIds, papéis e auditLogs imutáveis
     expect(firestoreRules).toContain("match /families/{familyId}");
+    expect(firestoreRules).toContain("request.auth.uid in resource.data.memberIds");
     expect(firestoreRules).toContain("isFamilyMember(familyId)");
     expect(firestoreRules).toContain("canWriteClinical(familyId)");
     expect(firestoreRules).toContain("isAdmin(familyId)");
