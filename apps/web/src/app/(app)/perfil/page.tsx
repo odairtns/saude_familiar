@@ -717,10 +717,22 @@ export default function PerfilPage() {
           </section>
         )}
 
+        {errorMsg && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+            <strong>Erro ao salvar:</strong> {errorMsg}
+          </div>
+        )}
+
+        {savedMsg && (
+          <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-800 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-200">
+            {savedMsg}
+          </div>
+        )}
+
         <div className="flex justify-end">
-          <button type="submit" className="btn-primary">
+          <button type="submit" disabled={saving} className="btn-primary disabled:opacity-60">
             <Save className="h-4 w-4" />
-            Salvar Ficha do Perfil
+            {saving ? "Salvando..." : "Salvar Ficha do Perfil"}
           </button>
         </div>
       </form>
