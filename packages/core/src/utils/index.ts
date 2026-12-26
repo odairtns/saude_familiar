@@ -1,4 +1,4 @@
-import { NON_DIAGNOSTIC_DISCLAIMER } from "../catalogs/index.js";
+import { FAMILY_LINEAGES, NON_DIAGNOSTIC_DISCLAIMER, type FamilyLineage } from "../catalogs/index.js";
 import type {
   Appointment,
   Exam,
@@ -95,11 +95,57 @@ export function groupVaccines(
   return { pendingOrUpcoming, applied };
 }
 
+export function inferFamilyLineage(kinshipDegree: string): FamilyLineage {
+  const normalized = kinshipDegree
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  if (normalized.includes("matern") || normalized === "mae") {
+    return "maternal";
+  }
+  if (normalized.includes("patern") || normalized === "pai") {
+    return "paternal";
+  }
+  return "direct";
+}
+
+export function resolveFamilyLineage(
+  item: Pick<FamilyHistoryItem, "kinshipDegree" | "lineage">
+): FamilyLineage {
+  return item.lineage ?? inferFamilyLineage(item.kinshipDegree);
+}
+
+export function getFamilyLineageShortLabel(lineage: FamilyLineage): string {
+  return FAMILY_LINEAGES.find((l) => l.value === lineage)?.shortLabel ?? "Direto";
+}
+
+export function formatFamilyHistoryKinshipLabel(
+  item: Pick<FamilyHistoryItem, "kinshipDegree" | "lineage">
+): string {
+  const kinship = (item.kinshipDegree || "Outro").trim();
+  const normalized = kinship
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const lineage = resolveFamilyLineage(item);
+  if (lineage === "direct") return kinship;
+  if (
+    normalized.includes("matern") ||
+    normalized.includes("patern") ||
+    normalized === "mae" ||
+    normalized === "pai"
+  ) {
+    return kinship;
+  }
+  return `${kinship} — ${getFamilyLineageShortLabel(lineage)}`;
+}
+
 export function groupFamilyHistoryByKinship(
   items: FamilyHistoryItem[]
 ): Record<string, FamilyHistoryItem[]> {
   return items.reduce<Record<string, FamilyHistoryItem[]>>((acc, item) => {
-    const key = item.kinshipDegree || "Outro";
+    const key = formatFamilyHistoryKinshipLabel(item);
     if (!acc[key]) acc[key] = [];
     acc[key].push(item);
     return acc;
@@ -112,20 +158,20 @@ export function deduplicateFamilyHistoryCopy(
   targetProfileId: string,
   nowIso = new Date().toISOString()
 ): FamilyHistoryItem[] {
-  const existingKeys = new Set(
-    existingTargetItems.map(
-      (item) => `${item.conditionLabel.trim().toLowerCase()}::${item.kinshipDegree.trim().toLowerCase()}`
-    )
-  );
+  const makeKey = (item: Pick<FamilyHistoryItem, "conditionLabel" | "kinshipDegree" | "lineage">) =>
+    `${item.conditionLabel.trim().toLowerCase()}::${item.kinshipDegree.trim().toLowerCase()}::${resolveFamilyLineage(item)}`;
+
+  const existingKeys = new Set(existingTargetItems.map(makeKey));
   const created: FamilyHistoryItem[] = [];
   for (const item of sourceItems) {
-    const key = `${item.conditionLabel.trim().toLowerCase()}::${item.kinshipDegree.trim().toLowerCase()}`;
+    const key = makeKey(item);
     if (existingKeys.has(key)) continue;
     existingKeys.add(key);
     created.push({
       ...item,
       id: generateId("fh"),
       profileId: targetProfileId,
+      lineage: item.lineage ?? resolveFamilyLineage(item),
       createdAt: nowIso,
       updatedAt: nowIso
     });

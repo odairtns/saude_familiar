@@ -38,4 +38,50 @@ describe("buildDossierHtml", () => {
 
     expect(archivedPerinatal).not.toContain("Dados Gestacionais e Perinatais");
   });
+
+  it("renders custom relative with maternal/paternal branch without duplicating explicit labels", () => {
+    const seed = createDemoSeedState();
+    const famId = "fam_demo_01";
+    const child = seed.profiles[famId][0];
+    const now = "2026-12-26T10:00:00.000Z";
+
+    const html = buildDossierHtml({
+      familyName: "Família Exemplo",
+      profile: child,
+      medications: [],
+      vaccines: [],
+      exams: [],
+      examResults: [],
+      appointments: [],
+      surgeriesHospitalizations: [],
+      familyHistory: [
+        {
+          id: "fh_custom_1",
+          profileId: child.id,
+          conditionCode: "HIPERTENSAO",
+          conditionLabel: "Hipertensão",
+          kinshipDegree: "Bisavô",
+          lineage: "paternal",
+          notes: "",
+          createdAt: now,
+          updatedAt: now
+        },
+        {
+          id: "fh_explicit_1",
+          profileId: child.id,
+          conditionCode: "DIABETES",
+          conditionLabel: "Diabetes",
+          kinshipDegree: "Avó Materna",
+          lineage: "maternal",
+          notes: "",
+          createdAt: now,
+          updatedAt: now
+        }
+      ]
+    });
+
+    expect(html).toContain("Bisavô — Lado Paterno");
+    expect(html).toContain("Avó Materna");
+    expect(html).not.toContain("Avó Materna — Lado Materno");
+  });
 });

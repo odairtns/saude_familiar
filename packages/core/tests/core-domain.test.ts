@@ -3,12 +3,17 @@ import {
   BLOOD_TYPES,
   DEMO_USER,
   DemoHealthRepository,
+  FAMILY_LINEAGES,
   MEDICAL_SPECIALTIES,
   THERAPY_SPECIALTIES,
   createDemoSeedState,
   deduplicateFamilyHistoryCopy,
+  formatFamilyHistoryKinshipLabel,
+  groupFamilyHistoryByKinship,
   groupVaccines,
   healthProfileSchema,
+  inferFamilyLineage,
+  resolveFamilyLineage,
   shouldSuggestPerinatalArchive
 } from "../src/index.js";
 
@@ -89,5 +94,57 @@ describe("core domain schemas, catalogs and demo repository", () => {
     const grouped = groupVaccines(seed.vaccines.fam_demo_01, new Date("2026-12-22"));
     expect(grouped.pendingOrUpcoming.map((v) => v.id)).toEqual(["vac_01"]);
     expect(grouped.applied.map((v) => v.id)).toEqual(["vac_02"]);
+  });
+
+  it("infers, formats without redundancy and distinguishes maternal vs paternal lineage in copy", () => {
+    expect(FAMILY_LINEAGES.map((l) => l.value)).toEqual(["maternal", "paternal", "direct"]);
+    expect(inferFamilyLineage("Avô Paterno")).toBe("paternal");
+    expect(inferFamilyLineage("Mãe")).toBe("maternal");
+    expect(inferFamilyLineage("Irmão(ã)")).toBe("direct");
+
+    // Retrocompatibilidade: item legado sem lineage
+    expect(resolveFamilyLineage({ kinshipDegree: "Avó Materna" })).toBe("maternal");
+    // Sem redundância para rótulos que já trazem Materno/Paterno
+    expect(formatFamilyHistoryKinshipLabel({ kinshipDegree: "Avô Paterno", lineage: "paternal" })).toBe(
+      "Avô Paterno"
+    );
+    // Com sufixo claro para parentescos genéricos/Outro
+    expect(formatFamilyHistoryKinshipLabel({ kinshipDegree: "Bisavô", lineage: "maternal" })).toBe(
+      "Bisavô — Lado Materno"
+    );
+    expect(formatFamilyHistoryKinshipLabel({ kinshipDegree: "Bisavô", lineage: "paternal" })).toBe(
+      "Bisavô — Lado Paterno"
+    );
+
+    const now = "2026-12-26T10:00:00.000Z";
+    const maternalGreatGrandfather = {
+      id: "fh_1",
+      profileId: "p1",
+      conditionCode: "HIPERTENSAO",
+      conditionLabel: "Hipertensão",
+      kinshipDegree: "Bisavô",
+      lineage: "maternal" as const,
+      notes: "",
+      createdAt: now,
+      updatedAt: now
+    };
+    const paternalGreatGrandfather = {
+      ...maternalGreatGrandfather,
+      id: "fh_2",
+      lineage: "paternal" as const
+    };
+
+    const grouped = groupFamilyHistoryByKinship([maternalGreatGrandfather, paternalGreatGrandfather]);
+    expect(Object.keys(grouped)).toEqual(["Bisavô — Lado Materno", "Bisavô — Lado Paterno"]);
+
+    // Cópia entre irmãos distingue Bisavô Materno de Bisavô Paterno
+    const copied = deduplicateFamilyHistoryCopy(
+      [maternalGreatGrandfather, paternalGreatGrandfather],
+      [maternalGreatGrandfather],
+      "p2",
+      now
+    );
+    expect(copied).toHaveLength(1);
+    expect(copied[0].lineage).toBe("paternal");
   });
 });

@@ -155,6 +155,14 @@ export const KINSHIP_DEGREES = [
   "Outro"
 ] as const;
 
+export const FAMILY_LINEAGES = [
+  { value: "maternal", label: "Lado Materno (Mãe)", shortLabel: "Lado Materno" },
+  { value: "paternal", label: "Lado Paterno (Pai)", shortLabel: "Lado Paterno" },
+  { value: "direct", label: "Não se aplica / Direto", shortLabel: "Direto" }
+] as const;
+
+export type FamilyLineage = (typeof FAMILY_LINEAGES)[number]["value"];
+
 export const ALLOWED_DOCUMENT_MIME_TYPES = [
   "application/pdf",
   "image/jpeg",

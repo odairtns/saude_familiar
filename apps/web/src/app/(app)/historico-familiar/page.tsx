@@ -4,15 +4,21 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   FAMILY_HISTORY_CONDITIONS,
+  FAMILY_LINEAGES,
   KINSHIP_DEGREES,
+  getFamilyLineageShortLabel,
   groupFamilyHistoryByKinship,
-  type FamilyHistoryItem
+  inferFamilyLineage,
+  resolveFamilyLineage,
+  type FamilyHistoryItem,
+  type FamilyLineage
 } from "@saude-familiar/core";
 import { useApp } from "@/lib/app-context";
 
 export default function HistoricoFamiliarPage() {
   const { user, repository, activeFamily, profiles, activeProfile } = useApp();
   const [items, setItems] = useState<FamilyHistoryItem[]>([]);
+  const [lineageFilter, setLineageFilter] = useState<"all" | FamilyLineage>("all");
   const [showForm, setShowForm] = useState(false);
 
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -20,6 +26,7 @@ export default function HistoricoFamiliarPage() {
   const [customCondition, setCustomCondition] = useState("");
   const [kinshipDegree, setKinshipDegree] = useState<string>("Mãe");
   const [customKinship, setCustomKinship] = useState("");
+  const [lineage, setLineage] = useState<FamilyLineage>("maternal");
   const [notes, setNotes] = useState("");
 
   const [copySourceId, setCopySourceId] = useState<string>("");
@@ -45,7 +52,15 @@ export default function HistoricoFamiliarPage() {
     setCustomCondition("");
     setKinshipDegree("Mãe");
     setCustomKinship("");
+    setLineage("maternal");
     setNotes("");
+  }
+
+  function handleKinshipChange(nextKinship: string) {
+    setKinshipDegree(nextKinship);
+    if (nextKinship !== "Outro") {
+      setLineage(inferFamilyLineage(nextKinship));
+    }
   }
 
   function startEdit(item: FamilyHistoryItem) {
@@ -59,6 +74,7 @@ export default function HistoricoFamiliarPage() {
       setKinshipDegree("Outro");
       setCustomKinship(item.kinshipDegree);
     }
+    setLineage(resolveFamilyLineage(item));
     setNotes(item.notes || "");
     setShowForm(true);
   }
@@ -82,6 +98,7 @@ export default function HistoricoFamiliarPage() {
         conditionCode,
         conditionLabel: label,
         kinshipDegree: finalKinship,
+        lineage,
         notes: notes.trim()
       },
       user.uid
@@ -107,7 +124,17 @@ export default function HistoricoFamiliarPage() {
     await loadAll();
   }
 
-  const grouped = groupFamilyHistoryByKinship(items);
+  const filteredItems = items.filter(
+    (item) => lineageFilter === "all" || resolveFamilyLineage(item) === lineageFilter
+  );
+  const grouped = groupFamilyHistoryByKinship(filteredItems);
+
+  const countByLineage = {
+    all: items.length,
+    maternal: items.filter((i) => resolveFamilyLineage(i) === "maternal").length,
+    paternal: items.filter((i) => resolveFamilyLineage(i) === "paternal").length,
+    direct: items.filter((i) => resolveFamilyLineage(i) === "direct").length
+  };
 
   return (
     <div className="space-y-6">
@@ -115,7 +142,8 @@ export default function HistoricoFamiliarPage() {
         <div>
           <h1 className="text-2xl font-bold">Histórico Familiar</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Antecedentes hereditários de <strong>{activeProfile.name}</strong> agrupados por grau de parentesco.
+            Antecedentes hereditários de <strong>{activeProfile.name}</strong> agrupados por grau de
+            parentesco e ramo da família (materno / paterno).
           </p>
         </div>
         <button
@@ -171,7 +199,7 @@ export default function HistoricoFamiliarPage() {
           <h2 className="text-base font-semibold">
             {editingId ? "Editar Antecedente Hereditário" : "Registrar Antecedente Hereditário"}
           </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium">Condição *</label>
               <select
@@ -200,7 +228,7 @@ export default function HistoricoFamiliarPage() {
               <label className="mb-1 block text-xs font-medium">Grau de Parentesco *</label>
               <select
                 value={kinshipDegree}
-                onChange={(e) => setKinshipDegree(e.target.value)}
+                onChange={(e) => handleKinshipChange(e.target.value)}
                 className="input-field"
               >
                 {KINSHIP_DEGREES.map((k) => (
@@ -215,10 +243,24 @@ export default function HistoricoFamiliarPage() {
                   required
                   value={customKinship}
                   onChange={(e) => setCustomKinship(e.target.value)}
-                  placeholder="Informe o grau de parentesco (ex.: Primo, Bisavó)"
+                  placeholder="Ex.: Bisavô, Primo, Tia-avó"
                   className="input-field mt-2"
                 />
               )}
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Ramo da Família *</label>
+              <select
+                value={lineage}
+                onChange={(e) => setLineage(e.target.value as FamilyLineage)}
+                className="input-field"
+              >
+                {FAMILY_LINEAGES.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
           <div>
@@ -249,52 +291,84 @@ export default function HistoricoFamiliarPage() {
         </form>
       )}
 
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            ["all", `Todos (${countByLineage.all})`],
+            ["maternal", `Lado Materno (${countByLineage.maternal})`],
+            ["paternal", `Lado Paterno (${countByLineage.paternal})`],
+            ["direct", `Direto / Outros (${countByLineage.direct})`]
+          ] as const
+        ).map(([val, lbl]) => (
+          <button
+            key={val}
+            type="button"
+            onClick={() => setLineageFilter(val)}
+            className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+              lineageFilter === val
+                ? "border-teal-600 bg-teal-600 text-white"
+                : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            }`}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>
+
       {Object.keys(grouped).length === 0 ? (
         <div className="card-surface p-8 text-center text-sm text-slate-500">
-          Nenhum antecedente hereditário registrado para {activeProfile.name}.
+          Nenhum antecedente hereditário encontrado para {activeProfile.name} neste filtro.
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {Object.entries(grouped).map(([kinship, list]) => (
-            <section key={kinship} className="card-surface space-y-3 p-4">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-                {kinship}
-              </h2>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {list.map((item) => (
-                  <div key={item.id} className="flex items-start justify-between gap-2 py-2.5">
-                    <div>
-                      <p className="text-sm font-semibold">{item.conditionLabel}</p>
-                      {item.notes && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{item.notes}</p>
-                      )}
+          {Object.entries(grouped).map(([kinship, list]) => {
+            const groupLineage = resolveFamilyLineage(list[0]);
+            return (
+              <section key={kinship} className="card-surface space-y-3 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                    {kinship}
+                  </h2>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {getFamilyLineageShortLabel(groupLineage)}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {list.map((item) => (
+                    <div key={item.id} className="flex items-start justify-between gap-2 py-2.5">
+                      <div>
+                        <p className="text-sm font-semibold">{item.conditionLabel}</p>
+                        {item.notes && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">{item.notes}</p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(item)}
+                          className="rounded-lg p-1 text-slate-400 hover:bg-teal-50 hover:text-teal-700"
+                          title="Editar antecedente"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await repository.deleteFamilyHistory(activeFamily.id, item.id, user.uid);
+                            await loadAll();
+                          }}
+                          className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          title="Excluir antecedente"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => startEdit(item)}
-                        className="rounded-lg p-1 text-slate-400 hover:bg-teal-50 hover:text-teal-700"
-                        title="Editar antecedente"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await repository.deleteFamilyHistory(activeFamily.id, item.id, user.uid);
-                          await loadAll();
-                        }}
-                        className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                        title="Excluir antecedente"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

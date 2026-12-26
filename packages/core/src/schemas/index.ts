@@ -255,12 +255,15 @@ export const surgeryHospitalizationSchema = z.object({
 });
 export type SurgeryHospitalization = z.infer<typeof surgeryHospitalizationSchema>;
 
+export const familyLineageSchema = z.enum(["maternal", "paternal", "direct"]);
+
 export const familyHistoryItemSchema = z.object({
   id: z.string().min(1),
   profileId: z.string().min(1),
   conditionCode: z.string().min(1),
   conditionLabel: z.string().min(2).max(120),
   kinshipDegree: z.string().min(2).max(80),
+  lineage: familyLineageSchema.optional(),
   notes: z.string().max(1000).default(""),
   createdAt: z.string(),
   updatedAt: z.string()
