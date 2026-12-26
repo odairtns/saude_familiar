@@ -52,6 +52,26 @@ import type {
   VaccineInput
 } from "./types.js";
 
+/**
+ * Remove recursivamente chaves com valor `undefined` antes de gravar no Firestore,
+ * pois o SDK do Cloud Firestore rejeita `undefined` em qualquer nível de objeto.
+ */
+export function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export class FirebaseHealthRepository implements HealthDataRepository {
   constructor(
     private readonly db: Firestore,
@@ -78,7 +98,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
       entityId,
       createdAt: new Date().toISOString()
     };
-    await setDoc(doc(this.subCol(familyId, "auditLogs"), id), log);
+    await setDoc(doc(this.subCol(familyId, "auditLogs"), id), stripUndefined(log));
   }
 
   async listUserFamilies(uid: string): Promise<Family[]> {
@@ -106,7 +126,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
       createdAt: now,
       updatedAt: now
     };
-    await setDoc(doc(this.db, "families", id), family);
+    await setDoc(doc(this.db, "families", id), stripUndefined(family));
     await this.writeAudit(id, input.createdBy, "create", "family", id);
     return family;
   }
@@ -137,7 +157,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
       revoked: false,
       createdAt: now.toISOString()
     };
-    await setDoc(doc(this.subCol(familyId, "invites"), invite.code), invite);
+    await setDoc(doc(this.subCol(familyId, "invites"), invite.code), stripUndefined(invite));
     await this.writeAudit(familyId, createdBy, "create", "invite", invite.code);
     return invite;
   }
@@ -214,7 +234,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     };
-    await setDoc(refDoc, record);
+    await setDoc(refDoc, stripUndefined(record));
     await this.writeAudit(familyId, actorUid, existing ? "update" : "create", "profile", id);
     return record;
   }
@@ -271,7 +291,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
       createdAt: now,
       updatedAt: now
     };
-    await setDoc(doc(this.subCol(familyId, "professionals"), id), record, { merge: true });
+    await setDoc(doc(this.subCol(familyId, "professionals"), id), stripUndefined(record), { merge: true });
     await this.writeAudit(familyId, actorUid, isUpdate ? "update" : "create", "professional", id);
     return record;
   }
@@ -291,7 +311,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     const id = input.id || generateId("lab");
     const isUpdate = Boolean(input.id);
     const record: Lab = { ...input, id, createdAt: now, updatedAt: now };
-    await setDoc(doc(this.subCol(familyId, "labs"), id), record, { merge: true });
+    await setDoc(doc(this.subCol(familyId, "labs"), id), stripUndefined(record), { merge: true });
     await this.writeAudit(familyId, actorUid, isUpdate ? "update" : "create", "lab", id);
     return record;
   }
@@ -322,7 +342,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     const exam: Exam = { ...examInput, id: examId, createdAt: now, updatedAt: now };
 
     const batch = writeBatch(this.db);
-    batch.set(doc(this.subCol(familyId, "exams"), examId), exam, { merge: true });
+    batch.set(doc(this.subCol(familyId, "exams"), examId), stripUndefined(exam), { merge: true });
 
     if (isUpdate) {
       const oldResults = await getDocs(
@@ -338,7 +358,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
         examId,
         createdAt: now
       };
-      batch.set(doc(this.subCol(familyId, "examResults"), res.id), res);
+      batch.set(doc(this.subCol(familyId, "examResults"), res.id), stripUndefined(res));
       return res;
     });
 
@@ -385,7 +405,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     const id = input.id || generateId("med");
     const isUpdate = Boolean(input.id);
     const record: Medication = { ...input, id, createdAt: now, updatedAt: now };
-    await setDoc(doc(this.subCol(familyId, "medications"), id), record, { merge: true });
+    await setDoc(doc(this.subCol(familyId, "medications"), id), stripUndefined(record), { merge: true });
     await this.writeAudit(familyId, actorUid, isUpdate ? "update" : "create", "medication", id);
     return record;
   }
@@ -407,7 +427,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     const id = input.id || generateId("vac");
     const isUpdate = Boolean(input.id);
     const record: Vaccine = { ...input, id, createdAt: now, updatedAt: now };
-    await setDoc(doc(this.subCol(familyId, "vaccines"), id), record, { merge: true });
+    await setDoc(doc(this.subCol(familyId, "vaccines"), id), stripUndefined(record), { merge: true });
     await this.writeAudit(familyId, actorUid, isUpdate ? "update" : "create", "vaccine", id);
     return record;
   }
@@ -435,7 +455,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     const id = input.id || generateId("appt");
     const isUpdate = Boolean(input.id);
     const record: Appointment = { ...input, id, createdAt: now, updatedAt: now };
-    await setDoc(doc(this.subCol(familyId, "appointments"), id), record, { merge: true });
+    await setDoc(doc(this.subCol(familyId, "appointments"), id), stripUndefined(record), { merge: true });
     await this.writeAudit(familyId, actorUid, isUpdate ? "update" : "create", "appointment", id);
     return record;
   }
@@ -466,7 +486,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     const id = input.id || generateId("sh");
     const isUpdate = Boolean(input.id);
     const record: SurgeryHospitalization = { ...input, id, createdAt: now, updatedAt: now };
-    await setDoc(doc(this.subCol(familyId, "surgeriesHospitalizations"), id), record, {
+    await setDoc(doc(this.subCol(familyId, "surgeriesHospitalizations"), id), stripUndefined(record), {
       merge: true
     });
     await this.writeAudit(
@@ -500,7 +520,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     const id = input.id || generateId("fh");
     const isUpdate = Boolean(input.id);
     const record: FamilyHistoryItem = { ...input, id, createdAt: now, updatedAt: now };
-    await setDoc(doc(this.subCol(familyId, "familyHistory"), id), record, { merge: true });
+    await setDoc(doc(this.subCol(familyId, "familyHistory"), id), stripUndefined(record), { merge: true });
     await this.writeAudit(familyId, actorUid, isUpdate ? "update" : "create", "familyHistory", id);
     return record;
   }
@@ -517,7 +537,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     if (created.length === 0) return [];
     const batch = writeBatch(this.db);
     for (const item of created) {
-      batch.set(doc(this.subCol(familyId, "familyHistory"), item.id), item);
+      batch.set(doc(this.subCol(familyId, "familyHistory"), item.id), stripUndefined(item));
     }
     await batch.commit();
     await this.writeAudit(familyId, actorUid, "create", "familyHistoryCopy", targetProfileId);
@@ -559,7 +579,7 @@ export class FirebaseHealthRepository implements HealthDataRepository {
       uploadedBy: input.uploadedBy,
       createdAt: new Date().toISOString()
     };
-    await setDoc(doc(this.subCol(familyId, "documents"), id), record);
+    await setDoc(doc(this.subCol(familyId, "documents"), id), stripUndefined(record));
     await this.writeAudit(familyId, input.uploadedBy, "create", "document", id);
     return record;
   }

@@ -57,6 +57,8 @@ export default function PerfilPage() {
   const [expandArchivedPerinatal, setExpandArchivedPerinatal] = useState(false);
   const [familyHistory, setFamilyHistory] = useState<FamilyHistoryItem[]>([]);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   function loadIntoForm(profile: HealthProfile) {
     setEditingId(profile.id);
@@ -138,43 +140,54 @@ export default function PerfilPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!user || !activeFamily) return;
-    const finalRelationship =
-      relationship === "Outro" && customRelationship.trim()
-        ? customRelationship.trim()
-        : relationship;
+    setErrorMsg(null);
+    setSavedMsg(null);
+    setSaving(true);
+    try {
+      const finalRelationship =
+        relationship === "Outro" && customRelationship.trim()
+          ? customRelationship.trim()
+          : relationship;
 
-    const saved = await repository.saveProfile(
-      activeFamily.id,
-      {
-        id: editingId,
-        profileType,
-        name: name.trim(),
-        birthDate,
-        relationship: finalRelationship,
-        sex,
-        bloodType,
-        allergies: allergiesText
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        chronicConditions: conditionsText
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        emergencyContact: {
-          name: emergencyName.trim() || undefined,
-          phone: emergencyPhone.trim() || undefined,
-          relationship: emergencyRel.trim() || undefined
+      const saved = await repository.saveProfile(
+        activeFamily.id,
+        {
+          id: editingId,
+          profileType,
+          name: name.trim(),
+          birthDate,
+          relationship: finalRelationship,
+          sex,
+          bloodType,
+          allergies: allergiesText
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          chronicConditions: conditionsText
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          emergencyContact: {
+            name: emergencyName.trim() || undefined,
+            phone: emergencyPhone.trim() || undefined,
+            relationship: emergencyRel.trim() || undefined
+          },
+          perinatalHistory: profileType === "child" || hasPerinatalData ? perinatal : null,
+          showPerinatalInSummary,
+          notes: notes.trim()
         },
-        perinatalHistory: profileType === "child" || hasPerinatalData ? perinatal : null,
-        showPerinatalInSummary,
-        notes: notes.trim()
-      },
-      user.uid
-    );
-    await refreshData();
-    selectProfile(saved.id);
-    setSavedMsg("Ficha do perfil salva com sucesso.");
+        user.uid
+      );
+      await refreshData();
+      selectProfile(saved.id);
+      setSavedMsg("Ficha do perfil salva com sucesso.");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Não foi possível salvar a ficha do perfil."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   const groupedHistory = groupFamilyHistoryByKinship(familyHistory);
@@ -193,6 +206,12 @@ export default function PerfilPage() {
           Novo Perfil
         </button>
       </div>
+
+      {errorMsg && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+          {errorMsg}
+        </div>
+      )}
 
       {profiles.length > 0 && (
         <div className="flex flex-wrap gap-2">
