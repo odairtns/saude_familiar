@@ -207,12 +207,6 @@ export default function PerfilPage() {
         </button>
       </div>
 
-      {errorMsg && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
-          {errorMsg}
-        </div>
-      )}
-
       {profiles.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {profiles.map((p) => (
@@ -230,12 +224,6 @@ export default function PerfilPage() {
               {p.name} ({formatAgeLabel(p.birthDate)})
             </button>
           ))}
-        </div>
-      )}
-
-      {savedMsg && (
-        <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-800 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-200">
-          {savedMsg}
         </div>
       )}
 
@@ -685,11 +673,16 @@ export default function PerfilPage() {
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {(["pezinho", "orelhinha", "coracaozinho", "olhinho"] as const).map((test) => (
+                    {(
+                      [
+                        ["pezinho", "Teste do pezinho"],
+                        ["orelhinha", "Teste da orelhinha"],
+                        ["coracaozinho", "Teste do coraçãozinho"],
+                        ["olhinho", "Teste do olhinho"]
+                      ] as const
+                    ).map(([test, label]) => (
                       <div key={test}>
-                        <label className="mb-1 block text-xs font-medium capitalize">
-                          Teste do {test}
-                        </label>
+                        <label className="mb-1 block text-xs font-medium">{label}</label>
                         <input
                           type="text"
                           value={perinatal.birth?.neonatalScreenings?.[test] ?? ""}

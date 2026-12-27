@@ -39,6 +39,8 @@ export default function HistoricoFamiliarPage() {
   }, [activeFamily, activeProfile, repository]);
 
   useEffect(() => {
+    setCopySourceId("");
+    setFeedback(null);
     void loadAll();
   }, [loadAll]);
 
@@ -323,15 +325,19 @@ export default function HistoricoFamiliarPage() {
         <div className="grid gap-4 md:grid-cols-2">
           {Object.entries(grouped).map(([kinship, list]) => {
             const groupLineage = resolveFamilyLineage(list[0]);
+            const lineageText = getFamilyLineageShortLabel(groupLineage);
+            const alreadyHasLineage = kinship.toLowerCase().includes(lineageText.toLowerCase());
             return (
               <section key={kinship} className="card-surface space-y-3 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
                     {kinship}
                   </h2>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {getFamilyLineageShortLabel(groupLineage)}
-                  </span>
+                  {!alreadyHasLineage && (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      {lineageText}
+                    </span>
+                  )}
                 </div>
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
                   {list.map((item) => (

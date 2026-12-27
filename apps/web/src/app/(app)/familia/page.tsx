@@ -69,7 +69,9 @@ export default function FamiliaPage() {
 
   async function handleRevokeInvite(code: string) {
     if (!activeFamily) return;
+    setError(null);
     await repository.revokeInvite(activeFamily.id, code);
+    setFeedback(`Convite ${code} revogado.`);
     await loadFamilyExtras();
   }
 
@@ -268,25 +270,29 @@ export default function FamiliaPage() {
                     </p>
                   </div>
                   <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(
-                          `Convite Saúde Familiar — Núcleo: ${inv.familyId} | Código: ${inv.code}`
-                        );
-                        setFeedback("Dados do convite copiados.");
-                      }}
-                      className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                      title="Copiar convite"
-                    >
-                      <Copy className="h-4 w-4" />
-                    </button>
+                    {!inv.revoked && !inv.usedBy && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(
+                            `Convite Saúde Familiar — Núcleo: ${inv.familyId} | Código: ${inv.code}`
+                          );
+                          setFeedback("Dados do convite copiados.");
+                        }}
+                        className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                        title="Copiar convite"
+                        aria-label="Copiar convite"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </button>
+                    )}
                     {!inv.revoked && !inv.usedBy && isAdmin && (
                       <button
                         type="button"
                         onClick={() => handleRevokeInvite(inv.code)}
                         className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
                         title="Revogar convite"
+                        aria-label="Revogar convite"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

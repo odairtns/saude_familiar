@@ -137,7 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <ProfileSwitcher />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-5 lg:pb-10">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-5 lg:pb-10">
           {children}
         </main>
       </div>
@@ -224,6 +224,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <h2 className="text-base font-semibold">Mais Módulos</h2>
               <button
                 type="button"
+                aria-label="Fechar"
                 onClick={() => setMoreOpen(false)}
                 className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
