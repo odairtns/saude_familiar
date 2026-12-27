@@ -31,7 +31,7 @@ export interface DossierPdfData {
   sections?: DossierSectionSelection;
 }
 
-export function generateDossierPdf(data: DossierPdfData): void {
+function buildDossierDoc(data: DossierPdfData): { doc: jsPDF; fileName: string } {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 15;
@@ -258,5 +258,16 @@ export function generateDossierPdf(data: DossierPdfData): void {
   doc.text(disclaimerLines, margin, y);
 
   const slug = data.profile.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  doc.save(`dossie-${slug}.pdf`);
+  return { doc, fileName: `dossie-${slug}.pdf` };
+}
+
+export function generateDossierPdf(data: DossierPdfData): void {
+  const { doc, fileName } = buildDossierDoc(data);
+  doc.save(fileName);
+}
+
+export function buildDossierPdfFile(data: DossierPdfData): File {
+  const { doc, fileName } = buildDossierDoc(data);
+  const blob = doc.output("blob");
+  return new File([blob], fileName, { type: "application/pdf" });
 }

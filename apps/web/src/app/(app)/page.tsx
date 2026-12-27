@@ -61,14 +61,22 @@ export default function DashboardPage() {
 
   if (!activeProfile) {
     return (
-      <div className="card-surface p-8 text-center">
-        <h1 className="text-lg font-semibold">Nenhum perfil cadastrado neste núcleo</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Cadastre o primeiro perfil de saúde (adulto ou criança) para ativar o Modo Consulta Rápida.
+      <div className="card-surface space-y-4 p-8 text-center">
+        <h1 className="text-xl font-bold">Vamos começar! Cadastre o primeiro perfil de saúde</h1>
+        <p className="mx-auto max-w-md text-sm text-slate-600 dark:text-slate-300">
+          Você pode organizar apenas o seu próprio histórico ou cadastrar também filhos, pais idosos
+          e outros familiares.
         </p>
-        <Link href="/perfil" className="btn-primary mt-4">
-          Criar Primeiro Perfil
-        </Link>
+        <div className="flex flex-wrap justify-center gap-3 pt-1">
+          <Link href="/perfil?preset=self" className="btn-primary">
+            <UserRound className="h-4 w-4" />
+            Cadastrar meu perfil
+          </Link>
+          <Link href="/perfil?preset=dependent" className="btn-secondary">
+            <UsersRound className="h-4 w-4" />
+            Cadastrar familiar ou dependente
+          </Link>
+        </div>
       </div>
     );
   }
@@ -138,13 +146,19 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            {activeProfile.profileType === "child" && (
+              <Link href="/vacinas" className="btn-secondary text-xs">
+                <Syringe className="h-4 w-4 text-teal-600" />
+                Vacinas
+              </Link>
+            )}
             <Link href="/perfil" className="btn-secondary text-xs">
               <UserRound className="h-4 w-4" />
               Ver Ficha Completa
             </Link>
             <Link href="/dossie" className="btn-primary text-xs">
               <FileHeart className="h-4 w-4" />
-              Dossiê PDF
+              Resumo / Dossiê PDF
             </Link>
           </div>
         </div>
@@ -218,9 +232,17 @@ export default function DashboardPage() {
                   </span>
                 </div>
                 {pendingOrUpcoming.length === 0 ? (
-                  <p className="mt-3 text-xs text-slate-500">
-                    Nenhuma dose pendente ou prevista nos próximos 30 dias.
-                  </p>
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Nenhuma dose pendente ou prevista nos próximos 30 dias.
+                    </p>
+                    <Link
+                      href="/vacinas?novo=1"
+                      className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-300"
+                    >
+                      + Registrar vacina
+                    </Link>
+                  </div>
                 ) : (
                   <ul className="mt-3 space-y-2">
                     {pendingOrUpcoming.slice(0, 3).map((vac) => (
@@ -250,7 +272,7 @@ export default function DashboardPage() {
                 <div className="flex items-center justify-between">
                   <h2 className="flex items-center gap-2 text-sm font-semibold">
                     <TrendingUp className="h-4 w-4 text-teal-600" />
-                    Exames Alterados (Biomarcadores)
+                    Exames Alterados
                   </h2>
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -302,7 +324,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Área Secundária: Próximas Consultas + Resumo Compacto de Histórico Familiar (FR-018a) */}
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="mb-12 grid gap-4 md:grid-cols-2 lg:mb-0">
             <section className="card-surface p-4">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-sm font-semibold">

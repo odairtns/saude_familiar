@@ -40,12 +40,13 @@ export default function PerfilPage() {
     useApp();
 
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
+  const [selectedPreset, setSelectedPreset] = useState<"self" | "adult_dependent" | "child">("self");
   const [profileType, setProfileType] = useState<"child" | "adult">("adult");
   const [name, setName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [relationship, setRelationship] = useState<string>("Titular (Eu)");
   const [customRelationship, setCustomRelationship] = useState("");
-  const [sex, setSex] = useState<string>("Feminino");
+  const [sex, setSex] = useState<string>("");
   const [bloodType, setBloodType] = useState<BloodType>("Não informado");
   const [allergiesText, setAllergiesText] = useState("");
   const [conditionsText, setConditionsText] = useState("");
@@ -87,35 +88,56 @@ export default function PerfilPage() {
   }
 
   function applyQuickPreset(preset: "self" | "adult_dependent" | "child") {
+    setSelectedPreset(preset);
+    const ownerName = user?.displayName?.trim() || "";
     if (preset === "self") {
       setProfileType("adult");
       setRelationship("Titular (Eu)");
-      if (!name.trim() && user?.displayName && !user.isDemo) {
-        setName(user.displayName);
+      if (!name.trim() && ownerName && !user?.isDemo) {
+        setName(ownerName);
       }
       setShowPerinatalInSummary(false);
       setExpandPerinatalForm(false);
     } else if (preset === "adult_dependent") {
       setProfileType("adult");
       setRelationship("Pai");
+      if (ownerName && name.trim() === ownerName) {
+        setName("");
+      }
+      setSex("");
       setShowPerinatalInSummary(false);
       setExpandPerinatalForm(false);
     } else {
       setProfileType("child");
       setRelationship("Filho(a)");
+      if (ownerName && name.trim() === ownerName) {
+        setName("");
+      }
+      setSex("");
       setShowPerinatalInSummary(true);
       setExpandPerinatalForm(false);
     }
   }
 
   function startNewProfile() {
+    const isFirst = profiles.length === 0;
+    const urlPreset =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("preset")
+        : null;
+    const initialPreset: "self" | "adult_dependent" | "child" =
+      urlPreset === "dependent" ? "adult_dependent" : isFirst ? "self" : "adult_dependent";
+
     setEditingId(undefined);
+    setSelectedPreset(initialPreset);
     setProfileType("adult");
-    setName(profiles.length === 0 && user?.displayName && !user.isDemo ? user.displayName : "");
+    setName(
+      initialPreset === "self" && user?.displayName && !user.isDemo ? user.displayName : ""
+    );
     setBirthDate("");
-    setRelationship(profiles.length === 0 ? "Titular (Eu)" : "Filho(a)");
+    setRelationship(initialPreset === "self" ? "Titular (Eu)" : "Pai");
     setCustomRelationship("");
-    setSex("Feminino");
+    setSex("");
     setBloodType("Não informado");
     setAllergiesText("");
     setConditionsText("");
@@ -244,9 +266,10 @@ export default function PerfilPage() {
             <button
               type="button"
               onClick={() => applyQuickPreset("self")}
+              aria-pressed={selectedPreset === "self"}
               className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-medium transition ${
-                profileType === "adult" && relationship === "Titular (Eu)"
-                  ? "border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200"
+                selectedPreset === "self"
+                  ? "border-teal-600 bg-teal-50 text-teal-900 ring-1 ring-teal-600 dark:bg-teal-950/60 dark:text-teal-200"
                   : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               }`}
             >
@@ -259,9 +282,10 @@ export default function PerfilPage() {
             <button
               type="button"
               onClick={() => applyQuickPreset("adult_dependent")}
+              aria-pressed={selectedPreset === "adult_dependent"}
               className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-medium transition ${
-                profileType === "adult" && relationship !== "Titular (Eu)"
-                  ? "border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200"
+                selectedPreset === "adult_dependent"
+                  ? "border-teal-600 bg-teal-50 text-teal-900 ring-1 ring-teal-600 dark:bg-teal-950/60 dark:text-teal-200"
                   : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               }`}
             >
@@ -274,9 +298,10 @@ export default function PerfilPage() {
             <button
               type="button"
               onClick={() => applyQuickPreset("child")}
+              aria-pressed={selectedPreset === "child"}
               className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-medium transition ${
-                profileType === "child"
-                  ? "border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200"
+                selectedPreset === "child"
+                  ? "border-teal-600 bg-teal-50 text-teal-900 ring-1 ring-teal-600 dark:bg-teal-950/60 dark:text-teal-200"
                   : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               }`}
             >
@@ -314,21 +339,22 @@ export default function PerfilPage() {
         <section className="card-surface space-y-4 p-5">
           <h2 className="text-base font-semibold">Identificação e Dados Clínicos Base</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium">Tipo de Perfil</label>
-              <select
-                value={profileType}
-                onChange={(e) => {
-                  const next = e.target.value as "child" | "adult";
-                  setProfileType(next);
-                  if (!editingId) setShowPerinatalInSummary(next === "child");
-                }}
-                className="input-field"
-              >
-                <option value="child">Criança / Pediátrico</option>
-                <option value="adult">Adulto</option>
-              </select>
-            </div>
+            {Boolean(editingId) && (
+              <div>
+                <label className="mb-1 block text-xs font-medium">Tipo de Perfil</label>
+                <select
+                  value={profileType}
+                  onChange={(e) => {
+                    const next = e.target.value as "child" | "adult";
+                    setProfileType(next);
+                  }}
+                  className="input-field"
+                >
+                  <option value="child">Criança / Pediátrico</option>
+                  <option value="adult">Adulto</option>
+                </select>
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-xs font-medium">Nome completo *</label>
               <input
@@ -375,7 +401,13 @@ export default function PerfilPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium">Sexo *</label>
-              <select value={sex} onChange={(e) => setSex(e.target.value)} className="input-field">
+              <select
+                required
+                value={sex}
+                onChange={(e) => setSex(e.target.value)}
+                className="input-field"
+              >
+                <option value="">Selecione...</option>
                 {SEX_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}

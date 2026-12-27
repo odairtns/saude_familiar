@@ -1,12 +1,15 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRightLeft,
   Copy,
   KeyRound,
+  Link2,
   Plus,
+  Shield,
   Trash2,
   UserPlus,
   Users
@@ -47,6 +50,15 @@ export default function FamiliaPage() {
   useEffect(() => {
     void loadFamilyExtras();
   }, [loadFamilyExtras]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const urlFamily = params.get("nucleo");
+    const urlCode = params.get("convite");
+    if (urlFamily) setAcceptFamilyId(urlFamily);
+    if (urlCode) setAcceptCode(urlCode.toUpperCase());
+  }, []);
 
   if (!user || !activeFamily) return null;
 
@@ -177,11 +189,15 @@ export default function FamiliaPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Núcleo Familiar</h1>
+          <h1 className="text-2xl font-bold">Compartilhamento e Núcleo Familiar</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
             Gerencie núcleos independentes, permissões de responsáveis, convites e separação de perfis.
           </p>
         </div>
+        <Link href="/privacidade#auditoria" className="btn-secondary text-xs">
+          <Shield className="h-4 w-4 text-teal-600" />
+          Ver Trilha de Auditoria
+        </Link>
       </div>
 
       {feedback && (
@@ -207,7 +223,11 @@ export default function FamiliaPage() {
             <button
               key={fam.id}
               type="button"
-              onClick={() => selectFamily(fam.id)}
+              onClick={() => {
+                setFeedback(null);
+                setError(null);
+                selectFamily(fam.id);
+              }}
               className={`rounded-xl border px-4 py-2 text-sm font-medium transition ${
                 fam.id === activeFamily.id
                   ? "border-teal-600 bg-teal-600 text-white"
@@ -242,8 +262,9 @@ export default function FamiliaPage() {
             <h2 className="text-base font-semibold">Mover Perfil para Outro Núcleo</h2>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            Quer compartilhar apenas o perfil de um filho sem expor sua ficha pessoal? Crie um novo
-            núcleo acima e mova o perfil desejado (junto com exames, medicações, vacinas e consultas).
+            Quer compartilhar apenas um perfil específico (ex.: filho ou familiar) sem expor sua ficha
+            pessoal? Crie um novo núcleo acima e mova o perfil desejado junto com exames, medicações,
+            vacinas e consultas.
           </p>
           {adminTargetFamilies.length === 0 ? (
             <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
@@ -373,8 +394,8 @@ export default function FamiliaPage() {
               disabled={!isAdmin}
             >
               <option value="viewer">Leitor (apenas visualizar e exportar)</option>
-              <option value="editor">Editor (pode cadastrar e editar)</option>
-              <option value="admin">Administrador (controle total)</option>
+              <option value="editor">Editor (cadastra, edita e exclui registros clínicos; não exclui o perfil)</option>
+              <option value="admin">Administrador (controle total, membros e exclusão de perfis)</option>
             </select>
             <button
               type="button"
@@ -407,23 +428,40 @@ export default function FamiliaPage() {
                       {inv.revoked ? " • Revogado" : inv.usedBy ? " • Utilizado" : " • Ativo"}
                     </p>
                   </div>
-                  <div className="flex gap-1">
+                  <div className="flex flex-wrap gap-1">
                     {!inv.revoked && !inv.usedBy && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(
-                            `Convite Saúde Familiar — Núcleo: ${inv.familyId} | Código: ${inv.code}`
-                          );
-                          setFeedback("Dados do convite copiados.");
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                        title="Copiar convite"
-                        aria-label="Copiar convite"
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                        Copiar
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const origin =
+                              typeof window !== "undefined" ? window.location.origin : "";
+                            const link = `${origin}/familia?nucleo=${encodeURIComponent(inv.familyId)}&convite=${encodeURIComponent(inv.code)}`;
+                            void navigator.clipboard?.writeText(link);
+                            setFeedback("Link direto de convite copiado para enviar por WhatsApp ou e-mail.");
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-teal-50 px-2 py-1 font-medium text-teal-800 hover:bg-teal-100 dark:bg-teal-950/60 dark:text-teal-300"
+                          title="Copiar link direto de convite"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          Copiar Link
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(
+                              `Convite Saúde Familiar — Núcleo: ${inv.familyId} | Código: ${inv.code}`
+                            );
+                            setFeedback("Código e ID do convite copiados.");
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                          title="Copiar código"
+                          aria-label="Copiar código"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          Código
+                        </button>
+                      </>
                     )}
                     {!inv.revoked && !inv.usedBy && isAdmin && (
                       <button

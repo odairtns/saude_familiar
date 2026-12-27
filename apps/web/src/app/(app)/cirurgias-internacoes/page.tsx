@@ -157,7 +157,11 @@ export default function CirurgiasInternacoesPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 className="input-field"
-                placeholder="Ex.: Adenoidectomia / Internação por bronquiolite"
+                placeholder={
+                  activeProfile.profileType === "child"
+                    ? "Ex.: Adenoidectomia / Internação por bronquiolite"
+                    : "Ex.: Colecistectomia / Cateterismo / Internação clínica"
+                }
               />
             </div>
             <div>

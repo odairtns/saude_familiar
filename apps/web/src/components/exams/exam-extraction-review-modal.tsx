@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Plus, ShieldAlert, Sparkles, Trash2, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Plus, ShieldAlert, Sparkles, Trash2, Upload, X } from "lucide-react";
 import {
   ALLOWED_DOCUMENT_MIME_TYPES,
   EXAM_TYPES,
@@ -82,6 +82,15 @@ export function ExamExtractionReviewModal({
     }))
   );
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
 
   if (!open || !user || !activeFamily || !activeProfile) return null;
 
@@ -292,12 +301,21 @@ export function ExamExtractionReviewModal({
         {/* Anexo + Extração Assistida */}
         <div className="space-y-3 rounded-xl border border-teal-200 bg-teal-50/50 p-4 dark:border-teal-900 dark:bg-teal-950/30">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <input
-              type="file"
-              accept=".pdf,image/jpeg,image/png,image/webp"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="block max-w-full text-xs text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-teal-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-teal-800 hover:file:bg-teal-200 dark:text-slate-200 dark:file:bg-slate-800 dark:file:text-teal-300 dark:hover:file:bg-slate-700"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="btn-secondary cursor-pointer py-1.5 text-xs">
+                <Upload className="h-3.5 w-3.5 text-teal-600" />
+                <span>{file ? "Trocar arquivo" : "Escolher PDF ou Imagem"}</span>
+                <input
+                  type="file"
+                  accept=".pdf,image/jpeg,image/png,image/webp"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  className="hidden"
+                />
+              </label>
+              <span className="max-w-[240px] truncate text-xs text-slate-600 dark:text-slate-300">
+                {file ? file.name : "Nenhum arquivo selecionado (opcional)"}
+              </span>
+            </div>
             <button
               type="button"
               onClick={handleRunAiExtraction}

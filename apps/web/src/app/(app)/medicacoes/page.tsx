@@ -168,7 +168,11 @@ export default function MedicacoesPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="input-field"
-                placeholder="Ex.: Levotiroxina Sódica"
+                placeholder={
+                  activeProfile.profileType === "child"
+                    ? "Ex.: Dipirona Gotas / Amoxicilina"
+                    : "Ex.: Levotiroxina Sódica / Losartana"
+                }
               />
             </div>
             <div>
@@ -179,7 +183,9 @@ export default function MedicacoesPage() {
                 value={dosage}
                 onChange={(e) => setDosage(e.target.value)}
                 className="input-field"
-                placeholder="Ex.: 25 mcg"
+                placeholder={
+                  activeProfile.profileType === "child" ? "Ex.: 10 gotas / 5 ml" : "Ex.: 25 mcg / 50 mg"
+                }
               />
             </div>
             <div>
@@ -190,7 +196,11 @@ export default function MedicacoesPage() {
                 value={frequency}
                 onChange={(e) => setFrequency(e.target.value)}
                 className="input-field"
-                placeholder="Ex.: 1x ao dia em jejum"
+                placeholder={
+                  activeProfile.profileType === "child"
+                    ? "Ex.: 6/6h se febre ou 12/12h"
+                    : "Ex.: 1x ao dia em jejum"
+                }
               />
             </div>
             <div>
@@ -200,7 +210,11 @@ export default function MedicacoesPage() {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 className="input-field"
-                placeholder="Ex.: Hipertensão, Hipotireoidismo..."
+                placeholder={
+                  activeProfile.profileType === "child"
+                    ? "Ex.: Febre, Otite, Alergia..."
+                    : "Ex.: Hipertensão, Hipotireoidismo..."
+                }
               />
             </div>
             <div>

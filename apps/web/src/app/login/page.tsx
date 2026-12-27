@@ -104,19 +104,30 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-teal-50 via-slate-50 to-emerald-50 px-4 py-6 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
-      <div className="w-full max-w-md space-y-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-teal-50 via-slate-50 to-emerald-50 px-4 py-4 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950">
+      <div className="w-full max-w-md space-y-3">
         <div className="text-center">
-          <div className="mx-auto mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-md">
-            <HeartPulse className="h-7 w-7" />
+          <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-600 text-white shadow-md">
+            <HeartPulse className="h-6 w-6" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight">Saúde Familiar</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
             Histórico clínico organizado e Modo Consulta Rápida para você e sua família.
           </p>
+          <div className="mt-2 flex flex-wrap justify-center gap-1.5 text-[11px] font-medium text-teal-800 dark:text-teal-300">
+            <span className="rounded-full bg-teal-100/80 px-2.5 py-0.5 dark:bg-teal-950/70">
+              Núcleos isolados
+            </span>
+            <span className="rounded-full bg-teal-100/80 px-2.5 py-0.5 dark:bg-teal-950/70">
+              Papéis Leitor / Editor
+            </span>
+            <span className="rounded-full bg-teal-100/80 px-2.5 py-0.5 dark:bg-teal-950/70">
+              Trilha de Auditoria
+            </span>
+          </div>
         </div>
 
-        <div className="card-surface space-y-4 p-5 sm:p-6">
+        <div className="card-surface space-y-3.5 p-5">
           {!firebaseReady && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
               Firebase ainda não configurado em <code>.env.local</code>. Use o Modo Demonstração
@@ -247,9 +258,10 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => switchMode("signup")}
-                className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs font-semibold text-teal-800 transition hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-300"
               >
-                Ainda não tem conta? Criar cadastro
+                <UserPlus className="h-3.5 w-3.5" />
+                Ainda não tem conta? Criar cadastro gratuito
               </button>
             ) : (
               <button

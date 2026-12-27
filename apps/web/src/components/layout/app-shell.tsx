@@ -23,6 +23,7 @@ import {
   X
 } from "lucide-react";
 import { ProfileSwitcher } from "./profile-switcher";
+import { useApp } from "@/lib/app-context";
 
 interface NavItem {
   href: string;
@@ -65,13 +66,13 @@ const DESKTOP_GROUPS: { title: string; items: NavItem[] }[] = [
 ];
 
 const MOBILE_MORE_ITEMS: NavItem[] = [
-  { href: "/consultas", label: "Consultas", icon: Calendar },
   { href: "/vacinas", label: "Vacinas", icon: Syringe },
+  { href: "/consultas", label: "Consultas e Terapias", icon: Calendar },
+  { href: "/perfil", label: "Perfis de Saúde (Pessoas)", icon: UserRound },
   { href: "/especialistas", label: "Especialistas", icon: Stethoscope },
   { href: "/cirurgias-internacoes", label: "Cirurgias e Internações", icon: Activity },
-  { href: "/perfil", label: "Ficha do Perfil", icon: UserRound },
   { href: "/historico-familiar", label: "Histórico Familiar", icon: UsersRound },
-  { href: "/familia", label: "Núcleo Familiar", icon: Users },
+  { href: "/familia", label: "Compartilhamento e Núcleos", icon: Users },
   { href: "/laboratorios", label: "Laboratórios e Clínicas", icon: Building2 },
   { href: "/privacidade", label: "Privacidade / LGPD", icon: Shield }
 ];
@@ -86,29 +87,31 @@ const QUICK_ACTIONS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { activeFamily, activeProfile } = useApp();
   const [moreOpen, setMoreOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
 
   const normalizedPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  const contextKey = `${activeFamily?.id ?? "none"}:${activeProfile?.id ?? "none"}`;
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
-      {/* Desktop Sidebar: 4 grupos / 12 itens (FR-006a) */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white px-3 py-5 dark:border-slate-800 dark:bg-slate-900 lg:flex lg:flex-col">
-        <Link href="/" className="mb-6 flex items-center gap-2.5 px-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-600 text-white">
-            <HeartPulse className="h-5 w-5" />
+      {/* Desktop Sidebar: 4 grupos / 12 itens (FR-006a) — compacto para caber acima da dobra em 1440x900 */}
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white px-3 py-3.5 dark:border-slate-800 dark:bg-slate-900 lg:flex lg:flex-col">
+        <Link href="/" className="mb-4 flex items-center gap-2.5 px-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-600 text-white">
+            <HeartPulse className="h-4 w-4" />
           </div>
           <div>
             <p className="text-sm font-bold leading-tight">Saúde Familiar</p>
-            <p className="text-[11px] text-slate-500">Consulta Rápida</p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">Consulta Rápida</p>
           </div>
         </Link>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto" aria-label="Menu principal">
+        <nav className="flex-1 space-y-3 overflow-y-auto" aria-label="Menu principal">
           {DESKTOP_GROUPS.map((group) => (
             <div key={group.title}>
-              <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {group.title}
               </p>
               <div className="space-y-0.5">
@@ -120,7 +123,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       key={item.href}
                       href={item.href}
                       aria-current={active ? "page" : undefined}
-                      className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-teal-500 ${
+                      className={`flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-teal-500 ${
                         active
                           ? "bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300"
                           : "bg-transparent text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -140,7 +143,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="flex min-w-0 flex-1 flex-col">
         <ProfileSwitcher />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-36 pt-5 lg:pb-10">
+        <main
+          key={contextKey}
+          className="mx-auto w-full max-w-6xl flex-1 px-4 pb-44 pt-5 lg:pb-10"
+        >
           {children}
         </main>
       </div>

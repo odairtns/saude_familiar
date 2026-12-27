@@ -73,6 +73,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [profiles, setProfiles] = useState<HealthProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const authFlowLockRef = useRef(false);
+  const activeFamilyIdRef = useRef<string | null>(null);
+  const activeProfileIdRef = useRef<string | null>(null);
+  const familySwitchSeqRef = useRef(0);
+
+  activeFamilyIdRef.current = activeFamilyId;
+  activeProfileIdRef.current = activeProfileId;
 
   const demoRepo = useMemo(() => new DemoHealthRepository(), []);
   const firebaseClient = useMemo(() => getFirebaseClient(), []);
@@ -128,18 +134,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           userFamilies = [created];
         }
         setFamilies(userFamilies);
+        const currentFamId = activeFamilyIdRef.current;
         const chosenFamilyId =
-          activeFamilyId && userFamilies.some((f) => f.id === activeFamilyId)
-            ? activeFamilyId
+          currentFamId && userFamilies.some((f) => f.id === currentFamId)
+            ? currentFamId
             : userFamilies[0].id;
+        activeFamilyIdRef.current = chosenFamilyId;
         setActiveFamilyId(chosenFamilyId);
 
         const famProfiles = await repo.listProfiles(chosenFamilyId);
         setProfiles(famProfiles);
+        const currentProfId = activeProfileIdRef.current;
         const chosenProfileId =
-          activeProfileId && famProfiles.some((p) => p.id === activeProfileId)
-            ? activeProfileId
+          currentProfId && famProfiles.some((p) => p.id === currentProfId)
+            ? currentProfId
             : (famProfiles[0]?.id ?? null);
+        activeProfileIdRef.current = chosenProfileId;
         setActiveProfileId(chosenProfileId);
       } catch (err) {
         const msg =
@@ -150,7 +160,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         console.error("[SaudeFamiliar] Erro ao carregar núcleo familiar:", err);
       }
     },
-    [activeFamilyId, activeProfileId]
+    []
   );
 
   useEffect(() => {
@@ -204,16 +214,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const selectFamily = useCallback(
     (familyId: string) => {
+      const seq = ++familySwitchSeqRef.current;
+      activeFamilyIdRef.current = familyId;
+      activeProfileIdRef.current = null;
       setActiveFamilyId(familyId);
+      setProfiles([]);
+      setActiveProfileId(null);
       void repository.listProfiles(familyId).then((famProfiles) => {
+        if (familySwitchSeqRef.current !== seq) return;
         setProfiles(famProfiles);
-        setActiveProfileId(famProfiles[0]?.id ?? null);
+        const firstId = famProfiles[0]?.id ?? null;
+        activeProfileIdRef.current = firstId;
+        setActiveProfileId(firstId);
       });
     },
     [repository]
   );
 
   const selectProfile = useCallback((profileId: string) => {
+    activeProfileIdRef.current = profileId;
     setActiveProfileId(profileId);
   }, []);
 

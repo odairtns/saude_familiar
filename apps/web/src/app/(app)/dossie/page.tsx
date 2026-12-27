@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Download, FileHeart, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { AlertCircle, Download, FileHeart, Share2, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import {
   DEFAULT_DOSSIER_SECTIONS,
   NON_DIAGNOSTIC_DISCLAIMER,
@@ -18,10 +18,10 @@ import {
   type SurgeryHospitalization,
   type Vaccine
 } from "@saude-familiar/core";
-import { generateDossierPdf } from "@/components/pdf/dossier-pdf-generator";
+import { buildDossierPdfFile, generateDossierPdf } from "@/components/pdf/dossier-pdf-generator";
 import { useApp } from "@/lib/app-context";
 
-const SECTION_LABELS: Array<{ key: keyof DossierSectionSelection; label: string }> = [
+const ALL_SECTION_LABELS: Array<{ key: keyof DossierSectionSelection; label: string }> = [
   { key: "medications", label: "Medicações em uso" },
   { key: "exams", label: "Exames recentes" },
   { key: "surgeries", label: "Cirurgias e internações" },
@@ -43,8 +43,10 @@ export default function DossiePage() {
   const [surgeries, setSurgeries] = useState<SurgeryHospitalization[]>([]);
   const [familyHistory, setFamilyHistory] = useState<FamilyHistoryItem[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [sections, setSections] = useState<DossierSectionSelection>({
-    ...DEFAULT_DOSSIER_SECTIONS
+    ...DEFAULT_DOSSIER_SECTIONS,
+    perinatal: false
   });
 
   useEffect(() => {
@@ -74,6 +76,25 @@ export default function DossiePage() {
         setSurgeries(s);
         setFamilyHistory(fh);
         setProfessionals(profs);
+
+        const activeMedsCount = m.filter((item) => item.isActive).length;
+        const hasPerinatal = Boolean(
+          activeProfile.showPerinatalInSummary &&
+            activeProfile.perinatalHistory &&
+            (activeProfile.profileType === "child" ||
+              activeProfile.perinatalHistory.gestation?.gestationWeeks ||
+              activeProfile.perinatalHistory.birth?.birthWeightGrams)
+        );
+        setSections({
+          perinatal: hasPerinatal,
+          medications: activeMedsCount > 0,
+          exams: e.length > 0,
+          vaccines: v.length > 0,
+          surgeries: s.length > 0,
+          appointments: a.length > 0,
+          professionals: profs.length > 0,
+          familyHistory: fh.length > 0
+        });
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -87,16 +108,22 @@ export default function DossiePage() {
 
   const activeMeds = medications.filter((m) => m.isActive);
   const groupedFh = groupFamilyHistoryByKinship(familyHistory);
+  const showPerinatalOption = Boolean(
+    activeProfile.profileType === "child" ||
+      (activeProfile.showPerinatalInSummary && activeProfile.perinatalHistory)
+  );
+  const visibleSectionLabels = showPerinatalOption
+    ? ALL_SECTION_LABELS
+    : ALL_SECTION_LABELS.filter((item) => item.key !== "perinatal");
 
   function toggleSection(key: keyof DossierSectionSelection) {
     setSections((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
-  function handleExportPdf() {
-    if (!activeFamily || !activeProfile) return;
-    generateDossierPdf({
-      familyName: activeFamily.name,
-      profile: activeProfile,
+  function buildPayload() {
+    return {
+      familyName: activeFamily!.name,
+      profile: activeProfile!,
       medications,
       vaccines,
       exams,
@@ -106,7 +133,37 @@ export default function DossiePage() {
       familyHistory,
       professionals,
       sections
-    });
+    };
+  }
+
+  function handleExportPdf() {
+    if (!activeFamily || !activeProfile || loading) return;
+    setShareMsg(null);
+    generateDossierPdf(buildPayload());
+  }
+
+  async function handleSharePdf() {
+    if (!activeFamily || !activeProfile || loading) return;
+    setShareMsg(null);
+    const pdfFile = buildDossierPdfFile(buildPayload());
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      (!navigator.canShare || navigator.canShare({ files: [pdfFile] }))
+    ) {
+      try {
+        await navigator.share({
+          title: `Dossiê Clínico — ${activeProfile.name}`,
+          text: `Resumo clínico de ${activeProfile.name} gerado pelo Saúde Familiar.`,
+          files: [pdfFile]
+        });
+        return;
+      } catch {
+        // Usuário cancelou ou navegador não suportou envio de arquivo
+      }
+    }
+    generateDossierPdf(buildPayload());
+    setShareMsg("PDF baixado! Agora você pode anexá-lo diretamente no WhatsApp ou e-mail.");
   }
 
   return (
@@ -115,19 +172,41 @@ export default function DossiePage() {
         <div>
           <h1 className="text-2xl font-bold">Resumo para Consulta (Dossiê PDF)</h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Escolha os blocos que deseja incluir e gere um PDF limpo para levar ao médico ou pronto-socorro.
+            Blocos com dados já vêm selecionados automaticamente. Ajuste como preferir e exporte ou compartilhe o PDF.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExportPdf}
-          disabled={loading}
-          className="btn-primary"
-        >
-          <Download className="h-4 w-4" />
-          Exportar Dossiê em PDF
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={loading}
+            className={
+              loading
+                ? "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-slate-100 px-4 py-2 text-sm font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                : "inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
+            }
+          >
+            <Download className="h-4 w-4" />
+            {loading ? "Carregando resumo..." : "Exportar Dossiê em PDF"}
+          </button>
+          {!loading && (
+            <button
+              type="button"
+              onClick={() => void handleSharePdf()}
+              className="btn-secondary"
+            >
+              <Share2 className="h-4 w-4 text-teal-600" />
+              Compartilhar PDF
+            </button>
+          )}
+        </div>
       </div>
+
+      {shareMsg && (
+        <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-200">
+          {shareMsg}
+        </div>
+      )}
 
       {/* Seleção de Blocos */}
       <section className="card-surface space-y-3 p-4">
@@ -136,7 +215,7 @@ export default function DossiePage() {
           Blocos incluídos na prévia e no PDF
         </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {SECTION_LABELS.map(({ key, label }) => (
+          {visibleSectionLabels.map(({ key, label }) => (
             <label
               key={key}
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800/60"
@@ -228,13 +307,23 @@ export default function DossiePage() {
                   Nenhuma medicação ativa.
                 </p>
               ) : (
-                <ul className="mt-2 space-y-1 text-sm">
+                <ul className="mt-2 space-y-2 text-sm">
                   {activeMeds.map((m) => (
                     <li key={m.id}>
-                      <strong>{m.name}</strong>
-                      {m.dosage ? ` — ${m.dosage}` : ""}
-                      {m.frequency ? ` (${m.frequency})` : ""}
-                      {m.professionalName ? ` • ${m.professionalName}` : ""}
+                      <div>
+                        <strong>{m.name}</strong>
+                        {m.dosage ? ` — ${m.dosage}` : ""}
+                        {m.frequency ? ` (${m.frequency})` : ""}
+                        {m.professionalName ? ` • ${m.professionalName}` : ""}
+                      </div>
+                      {m.sideEffects && (
+                        <p className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            <strong>Reação adversa:</strong> {m.sideEffects}
+                          </span>
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>

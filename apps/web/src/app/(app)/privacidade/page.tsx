@@ -13,7 +13,8 @@ import { useApp } from "@/lib/app-context";
 
 export default function PrivacidadePage() {
   const router = useRouter();
-  const { user, repository, activeFamily, activeProfile, refreshData, deleteAccount } = useApp();
+  const { user, repository, activeFamily, profiles, activeProfile, refreshData, deleteAccount } =
+    useApp();
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [confirmName, setConfirmName] = useState("");
   const [confirmAccountWord, setConfirmAccountWord] = useState("");
@@ -21,6 +22,7 @@ export default function PrivacidadePage() {
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [exportingFamily, setExportingFamily] = useState(false);
 
   const loadLogs = useCallback(async () => {
     if (!activeFamily) return;
@@ -51,8 +53,40 @@ export default function PrivacidadePage() {
     a.download = `saude-familiar-${activeProfile.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setFeedback("Cópia de segurança (JSON) concluída e registrada na trilha de auditoria.");
+    setFeedback("Cópia de segurança do perfil (JSON) concluída e registrada na auditoria.");
     await loadLogs();
+  }
+
+  async function handleExportFullFamilyJson() {
+    if (!user || !activeFamily || profiles.length === 0) return;
+    setError(null);
+    setExportingFamily(true);
+    try {
+      const bundles = await Promise.all(
+        profiles.map((p) => repository.exportProfileBundle(activeFamily.id, p.id, user.uid))
+      );
+      const fullBackup = {
+        schemaVersion: "1.0.0",
+        exportedAt: new Date().toISOString(),
+        disclaimer: NON_DIAGNOSTIC_DISCLAIMER,
+        family: { id: activeFamily.id, name: activeFamily.name },
+        profilesCount: bundles.length,
+        profiles: bundles
+      };
+      const blob = new Blob([JSON.stringify(fullBackup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `saude-familiar-backup-completo-${activeFamily.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback(
+        `Backup completo do núcleo "${activeFamily.name}" (${bundles.length} perfil(is)) baixado com sucesso.`
+      );
+      await loadLogs();
+    } finally {
+      setExportingFamily(false);
+    }
   }
 
   async function handleCascadeDelete() {
@@ -134,16 +168,31 @@ export default function PrivacidadePage() {
       {activeProfile && (
         <div className="grid gap-6 md:grid-cols-2">
           <section className="card-surface space-y-3 p-5">
-            <h2 className="text-base font-semibold">Backup e Portabilidade de Dados (JSON)</h2>
+            <h2 className="text-base font-semibold">Cópia de Segurança e Portabilidade (JSON)</h2>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Baixe um arquivo de cópia de segurança contendo a ficha completa, exames, medicações,
-              vacinas, consultas, cirurgias e histórico familiar de{" "}
-              <strong>{activeProfile.name}</strong>.
+              Baixe uma cópia completa contendo ficha, exames, medicações, vacinas, consultas,
+              cirurgias e histórico familiar de <strong>{activeProfile.name}</strong> — ou o backup
+              consolidado de todos os perfis deste núcleo.
             </p>
-            <button type="button" onClick={handleExportJson} className="btn-primary text-xs">
-              <Download className="h-4 w-4" />
-              Baixar Cópia dos Dados (JSON)
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={handleExportJson} className="btn-primary text-xs">
+                <Download className="h-4 w-4" />
+                Baixar Cópia de {activeProfile.name}
+              </button>
+              {profiles.length > 1 && (
+                <button
+                  type="button"
+                  disabled={exportingFamily}
+                  onClick={handleExportFullFamilyJson}
+                  className="btn-secondary text-xs"
+                >
+                  <Download className="h-4 w-4 text-teal-600" />
+                  {exportingFamily
+                    ? "Gerando backup..."
+                    : `Backup Completo do Núcleo (${profiles.length} perfis)`}
+                </button>
+              )}
+            </div>
           </section>
 
           <section className="card-surface space-y-3 border-rose-200 p-5 dark:border-rose-900/60">
@@ -178,10 +227,10 @@ export default function PrivacidadePage() {
       )}
 
       {/* Trilha de Auditoria em Linguagem Humana */}
-      <section className="card-surface space-y-3 p-5">
+      <section id="auditoria" className="card-surface scroll-mt-24 space-y-3 p-5">
         <div>
           <h2 className="text-base font-semibold">
-            Histórico de Alterações — Trilha de Auditoria ({auditLogs.length})
+            Registro de Atividades — Trilha de Auditoria ({auditLogs.length})
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-300">
             Registro imutável mostrando quem realizou cada ação, o que foi feito e a data/hora exata.

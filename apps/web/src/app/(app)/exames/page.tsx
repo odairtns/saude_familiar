@@ -227,8 +227,10 @@ export default function ExamesPage() {
           </div>
 
           {filteredExams.length === 0 ? (
-            <div className="card-surface p-8 text-center text-sm text-slate-500">
-              Nenhum exame ou laudo encontrado para este filtro.
+            <div className="card-surface p-8 text-center text-sm text-slate-600 dark:text-slate-300">
+              {exams.length === 0
+                ? "Nenhum exame ou laudo cadastrado ainda para este perfil."
+                : "Nenhum exame ou laudo encontrado para o filtro selecionado."}
             </div>
           ) : (
             <div className="space-y-3">

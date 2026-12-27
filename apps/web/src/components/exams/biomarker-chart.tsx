@@ -165,7 +165,7 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
                 {latest.valueNumeric} {unit}
               </span>
             </p>
-            <p className="text-slate-500">
+            <p className="text-slate-600 dark:text-slate-300">
               Faixa de referência: {refMin ?? "—"} a {refMax ?? "—"} {unit}
             </p>
           </div>
@@ -179,10 +179,14 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
       ) : (
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 16, right: 28, left: 8, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.5} />
-              <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 12 }} domain={yDomain} />
+            <LineChart data={chartData} margin={{ top: 18, right: 32, left: 10, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.35} />
+              <XAxis
+                dataKey="date"
+                tick={{ fontSize: 12, fill: "#94a3b8" }}
+                padding={{ left: 20, right: 20 }}
+              />
+              <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} domain={yDomain} />
               <Tooltip
                 formatter={(value: unknown) => [`${value} ${unit}`, "Resultado"]}
                 labelFormatter={(label) => `Coleta: ${label}`}
@@ -199,28 +203,30 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
               {refMin !== undefined && (
                 <ReferenceLine
                   y={refMin}
-                  stroke="#0f766e"
+                  stroke="#14b8a6"
                   strokeDasharray="6 4"
                   strokeWidth={1.5}
                   label={{
                     value: `Mín: ${refMin}`,
                     position: "insideBottomRight",
-                    fill: "#0f766e",
-                    fontSize: 11
+                    fill: "#14b8a6",
+                    fontSize: 11,
+                    fontWeight: 600
                   }}
                 />
               )}
               {refMax !== undefined && (
                 <ReferenceLine
                   y={refMax}
-                  stroke="#e11d48"
+                  stroke="#fb7185"
                   strokeDasharray="6 4"
                   strokeWidth={1.5}
                   label={{
                     value: `Máx: ${refMax}`,
                     position: "insideTopRight",
-                    fill: "#e11d48",
-                    fontSize: 11
+                    fill: "#fb7185",
+                    fontSize: 11,
+                    fontWeight: 600
                   }}
                 />
               )}
@@ -252,7 +258,7 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
         </div>
       )}
 
-      <p className="text-[11px] text-slate-400">
+      <p className="text-xs text-slate-600 dark:text-slate-300">
         Faixa verde sombreada representa os limites mínimo e máximo informados pelo laboratório. Pontos em vermelho indicam valor fora dessa faixa — apenas para visualização organizacional.
       </p>
     </div>
