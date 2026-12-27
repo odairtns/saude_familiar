@@ -25,6 +25,7 @@ import {
 } from "../utils/index.js";
 import type {
   AppointmentInput,
+  AuditActorContext,
   CreateFamilyInput,
   ExamInput,
   ExamResultInput,
@@ -33,6 +34,7 @@ import type {
   HealthProfileInput,
   LabInput,
   MedicationInput,
+  MoveProfileResult,
   ProfessionalInput,
   SurgeryHospitalizationInput,
   UploadDocumentInput,
@@ -120,15 +122,22 @@ export class DemoHealthRepository implements HealthDataRepository {
     userId: string,
     action: AuditLog["action"],
     entity: string,
-    entityId: string
+    entityId: string,
+    summary?: string,
+    actor?: AuditActorContext
   ): void {
     if (!this.state.auditLogs[familyId]) this.state.auditLogs[familyId] = [];
+    const family = this.state.families.find((f) => f.id === familyId);
+    const member = family?.members[userId];
     this.state.auditLogs[familyId].unshift({
       id: generateId("audit"),
       userId,
+      actorName: actor?.displayName || member?.displayName,
+      actorEmail: actor?.email || member?.email,
       action,
       entity,
       entityId,
+      summary,
       createdAt: new Date().toISOString()
     });
   }
@@ -318,8 +327,87 @@ export class DemoHealthRepository implements HealthDataRepository {
     this.state.profiles[familyId] = (this.state.profiles[familyId] ?? []).filter(
       (p) => p.id !== profileId
     );
-    this.pushAudit(familyId, actorUid, "delete", "profile", profileId);
+    this.pushAudit(familyId, actorUid, "delete", "profile", profileId, "Excluiu ficha de perfil e dados vinculados");
     this.persist();
+  }
+
+  async moveProfileToFamily(
+    sourceFamilyId: string,
+    targetFamilyId: string,
+    profileId: string,
+    actorUid: string,
+    actor?: AuditActorContext
+  ): Promise<MoveProfileResult> {
+    if (sourceFamilyId === targetFamilyId) {
+      throw new Error("Selecione um núcleo de destino diferente do núcleo atual.");
+    }
+    const sourceFamily = this.state.families.find((f) => f.id === sourceFamilyId);
+    const targetFamily = this.state.families.find((f) => f.id === targetFamilyId);
+    if (!sourceFamily || !targetFamily) {
+      throw new Error("Núcleo familiar de origem ou destino não encontrado.");
+    }
+    if (
+      sourceFamily.members[actorUid]?.role !== "admin" ||
+      targetFamily.members[actorUid]?.role !== "admin"
+    ) {
+      throw new Error("Apenas administradores de ambos os núcleos podem mover um perfil.");
+    }
+
+    const sourceProfiles = this.state.profiles[sourceFamilyId] ?? [];
+    const profile = sourceProfiles.find((p) => p.id === profileId);
+    if (!profile) {
+      throw new Error("Perfil não encontrado no núcleo de origem.");
+    }
+
+    const now = new Date().toISOString();
+    const movedProfile: HealthProfile = { ...profile, familyId: targetFamilyId, updatedAt: now };
+
+    this.state.profiles[sourceFamilyId] = sourceProfiles.filter((p) => p.id !== profileId);
+    if (!this.state.profiles[targetFamilyId]) this.state.profiles[targetFamilyId] = [];
+    this.state.profiles[targetFamilyId].push(movedProfile);
+
+    const moveByProfile = <T extends { profileId: string }>(
+      map: Record<string, T[]>
+    ): number => {
+      const src = map[sourceFamilyId] ?? [];
+      const toMove = src.filter((item) => item.profileId === profileId);
+      map[sourceFamilyId] = src.filter((item) => item.profileId !== profileId);
+      if (!map[targetFamilyId]) map[targetFamilyId] = [];
+      map[targetFamilyId].push(...toMove);
+      return toMove.length;
+    };
+
+    const movedCounts = {
+      exams: moveByProfile(this.state.exams),
+      examResults: moveByProfile(this.state.examResults),
+      medications: moveByProfile(this.state.medications),
+      vaccines: moveByProfile(this.state.vaccines),
+      appointments: moveByProfile(this.state.appointments),
+      surgeriesHospitalizations: moveByProfile(this.state.surgeriesHospitalizations),
+      familyHistory: moveByProfile(this.state.familyHistory),
+      documents: moveByProfile(this.state.documents)
+    };
+
+    this.pushAudit(
+      sourceFamilyId,
+      actorUid,
+      "move",
+      "profile",
+      profileId,
+      `Moveu perfil ${profile.name} para o núcleo "${targetFamily.name}"`,
+      actor
+    );
+    this.pushAudit(
+      targetFamilyId,
+      actorUid,
+      "move",
+      "profile",
+      profileId,
+      `Recebeu perfil ${profile.name} vindo do núcleo "${sourceFamily.name}"`,
+      actor
+    );
+    this.persist();
+    return { profile: movedProfile, movedCounts };
   }
 
   async listProfessionals(familyId: string): Promise<Professional[]> {
@@ -487,9 +575,43 @@ export class DemoHealthRepository implements HealthDataRepository {
       updatedAt: now
     };
     list.push(created);
-    this.pushAudit(familyId, actorUid, "create", "medication", created.id);
+    this.pushAudit(familyId, actorUid, "create", "medication", created.id, `Cadastrou medicação ${created.name}`);
     this.persist();
     return created;
+  }
+
+  async recordMedicationDose(
+    familyId: string,
+    medicationId: string,
+    actorUid: string,
+    recordedBy: string,
+    notes?: string
+  ): Promise<Medication> {
+    const list = this.state.medications[familyId] ?? [];
+    const idx = list.findIndex((m) => m.id === medicationId);
+    if (idx < 0) {
+      throw new Error("Medicação não encontrada.");
+    }
+    const now = new Date().toISOString();
+    const updated: Medication = {
+      ...list[idx],
+      lastDoseTakenAt: now,
+      lastDoseRecordedBy: recordedBy.trim() || "Responsável",
+      lastDoseNotes: notes?.trim() || undefined,
+      updatedAt: now
+    };
+    list[idx] = updated;
+    this.pushAudit(
+      familyId,
+      actorUid,
+      "update",
+      "medication",
+      updated.id,
+      `Registrou dose aplicada de ${updated.name}`,
+      { uid: actorUid, displayName: recordedBy }
+    );
+    this.persist();
+    return updated;
   }
 
   async deleteMedication(familyId: string, id: string, actorUid: string): Promise<void> {

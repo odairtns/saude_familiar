@@ -1,25 +1,40 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Download, FileHeart, ShieldCheck } from "lucide-react";
+import { Download, FileHeart, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import {
+  DEFAULT_DOSSIER_SECTIONS,
   NON_DIAGNOSTIC_DISCLAIMER,
   formatAgeLabel,
   formatDatePtBr,
   groupFamilyHistoryByKinship,
   type Appointment,
+  type DossierSectionSelection,
   type Exam,
   type ExamResult,
   type FamilyHistoryItem,
   type Medication,
+  type Professional,
   type SurgeryHospitalization,
   type Vaccine
 } from "@saude-familiar/core";
 import { generateDossierPdf } from "@/components/pdf/dossier-pdf-generator";
 import { useApp } from "@/lib/app-context";
 
+const SECTION_LABELS: Array<{ key: keyof DossierSectionSelection; label: string }> = [
+  { key: "medications", label: "Medicações em uso" },
+  { key: "exams", label: "Exames recentes" },
+  { key: "surgeries", label: "Cirurgias e internações" },
+  { key: "vaccines", label: "Carteira de vacinação" },
+  { key: "appointments", label: "Consultas e terapias" },
+  { key: "professionals", label: "Especialistas vinculados" },
+  { key: "familyHistory", label: "Histórico familiar" },
+  { key: "perinatal", label: "Dados gestacionais/perinatais" }
+];
+
 export default function DossiePage() {
   const { repository, activeFamily, activeProfile } = useApp();
+  const [loading, setLoading] = useState(true);
   const [medications, setMedications] = useState<Medication[]>([]);
   const [vaccines, setVaccines] = useState<Vaccine[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -27,9 +42,18 @@ export default function DossiePage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [surgeries, setSurgeries] = useState<SurgeryHospitalization[]>([]);
   const [familyHistory, setFamilyHistory] = useState<FamilyHistoryItem[]>([]);
+  const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [sections, setSections] = useState<DossierSectionSelection>({
+    ...DEFAULT_DOSSIER_SECTIONS
+  });
 
   useEffect(() => {
-    if (!activeFamily || !activeProfile) return;
+    if (!activeFamily || !activeProfile) {
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
     void Promise.all([
       repository.listMedications(activeFamily.id, activeProfile.id),
       repository.listVaccines(activeFamily.id, activeProfile.id),
@@ -37,22 +61,36 @@ export default function DossiePage() {
       repository.listExamResults(activeFamily.id, activeProfile.id),
       repository.listAppointments(activeFamily.id, activeProfile.id),
       repository.listSurgeriesHospitalizations(activeFamily.id, activeProfile.id),
-      repository.listFamilyHistory(activeFamily.id, activeProfile.id)
-    ]).then(([m, v, e, r, a, s, fh]) => {
-      setMedications(m);
-      setVaccines(v);
-      setExams(e);
-      setExamResults(r);
-      setAppointments(a);
-      setSurgeries(s);
-      setFamilyHistory(fh);
-    });
+      repository.listFamilyHistory(activeFamily.id, activeProfile.id),
+      repository.listProfessionals(activeFamily.id)
+    ])
+      .then(([m, v, e, r, a, s, fh, profs]) => {
+        if (cancelled) return;
+        setMedications(m);
+        setVaccines(v);
+        setExams(e);
+        setExamResults(r);
+        setAppointments(a);
+        setSurgeries(s);
+        setFamilyHistory(fh);
+        setProfessionals(profs);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeFamily, activeProfile, repository]);
 
   if (!activeFamily || !activeProfile) return null;
 
   const activeMeds = medications.filter((m) => m.isActive);
   const groupedFh = groupFamilyHistoryByKinship(familyHistory);
+
+  function toggleSection(key: keyof DossierSectionSelection) {
+    setSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
 
   function handleExportPdf() {
     if (!activeFamily || !activeProfile) return;
@@ -65,7 +103,9 @@ export default function DossiePage() {
       examResults,
       appointments,
       surgeriesHospitalizations: surgeries,
-      familyHistory
+      familyHistory,
+      professionals,
+      sections
     });
   }
 
@@ -73,128 +113,290 @@ export default function DossiePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Dossiê Clínico para Consulta</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Resumo limpo e pronto para compartilhar ou imprimir antes de uma nova consulta médica.
+          <h1 className="text-2xl font-bold">Resumo para Consulta (Dossiê PDF)</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Escolha os blocos que deseja incluir e gere um PDF limpo para levar ao médico ou pronto-socorro.
           </p>
         </div>
-        <button type="button" onClick={handleExportPdf} className="btn-primary">
+        <button
+          type="button"
+          onClick={handleExportPdf}
+          disabled={loading}
+          className="btn-primary"
+        >
           <Download className="h-4 w-4" />
           Exportar Dossiê em PDF
         </button>
       </div>
 
-      <article className="card-surface space-y-6 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4 dark:border-slate-800">
-          <div className="flex items-center gap-3">
-            <FileHeart className="h-7 w-7 text-teal-600" />
+      {/* Seleção de Blocos */}
+      <section className="card-surface space-y-3 p-4">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+          <SlidersHorizontal className="h-4 w-4" />
+          Blocos incluídos na prévia e no PDF
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {SECTION_LABELS.map(({ key, label }) => (
+            <label
+              key={key}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800/60"
+            >
+              <input
+                type="checkbox"
+                checked={sections[key]}
+                onChange={() => toggleSection(key)}
+                className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      {loading ? (
+        <div className="card-surface space-y-4 p-6" aria-busy="true">
+          <div className="h-6 w-1/3 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+          <div className="h-20 w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800/60" />
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Carregando histórico clínico completo de {activeProfile.name}...
+          </p>
+        </div>
+      ) : (
+        <article className="card-surface space-y-6 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4 dark:border-slate-800">
+            <div className="flex items-center gap-3">
+              <FileHeart className="h-7 w-7 text-teal-600" />
+              <div>
+                <h2 className="text-lg font-bold">{activeProfile.name}</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {formatAgeLabel(activeProfile.birthDate)} • {activeProfile.relationship} • Tipo
+                  Sanguíneo: <strong>{activeProfile.bloodType}</strong>
+                </p>
+              </div>
+            </div>
+            <span className="text-xs text-slate-600 dark:text-slate-400">{activeFamily.name}</span>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <h2 className="text-lg font-bold">{activeProfile.name}</h2>
-              <p className="text-xs text-slate-500">
-                {formatAgeLabel(activeProfile.birthDate)} • {activeProfile.relationship} • Tipo
-                Sanguíneo: <strong>{activeProfile.bloodType}</strong>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-rose-600">
+                Alergias
+              </h3>
+              <p className="mt-1 text-sm">
+                {activeProfile.allergies.length > 0
+                  ? activeProfile.allergies.join(", ")
+                  : "Nenhuma registrada"}
+              </p>
+            </div>
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                Condições Crônicas
+              </h3>
+              <p className="mt-1 text-sm">
+                {activeProfile.chronicConditions.length > 0
+                  ? activeProfile.chronicConditions.join(", ")
+                  : "Nenhuma registrada"}
               </p>
             </div>
           </div>
-          <span className="text-xs text-slate-400">{activeFamily.name}</span>
-        </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-rose-600">Alergias</h3>
-            <p className="mt-1 text-sm">
-              {activeProfile.allergies.length > 0
-                ? activeProfile.allergies.join(", ")
-                : "Nenhuma registrada"}
-            </p>
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-              Condições Crônicas
-            </h3>
-            <p className="mt-1 text-sm">
-              {activeProfile.chronicConditions.length > 0
-                ? activeProfile.chronicConditions.join(", ")
-                : "Nenhuma registrada"}
-            </p>
-          </div>
-        </div>
+          {sections.perinatal &&
+            activeProfile.showPerinatalInSummary &&
+            activeProfile.perinatalHistory && (
+              <section className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                  Dados Gestacionais e Perinatais
+                </h3>
+                <p className="mt-1 text-sm">
+                  Gestação: {activeProfile.perinatalHistory.gestation?.gestationWeeks ?? "—"} semanas •
+                  Parto: {activeProfile.perinatalHistory.birth?.birthType || "—"} • Peso:{" "}
+                  {activeProfile.perinatalHistory.birth?.birthWeightGrams ?? "—"} g • APGAR:{" "}
+                  {activeProfile.perinatalHistory.birth?.apgar1 ?? "—"}/
+                  {activeProfile.perinatalHistory.birth?.apgar5 ?? "—"}
+                </p>
+              </section>
+            )}
 
-        {activeProfile.showPerinatalInSummary && activeProfile.perinatalHistory && (
-          <section className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-              Dados Gestacionais e Perinatais
-            </h3>
-            <p className="mt-1 text-sm">
-              Gestação: {activeProfile.perinatalHistory.gestation?.gestationWeeks ?? "—"} semanas •
-              Parto: {activeProfile.perinatalHistory.birth?.birthType || "—"} • Peso:{" "}
-              {activeProfile.perinatalHistory.birth?.birthWeightGrams ?? "—"} g • APGAR:{" "}
-              {activeProfile.perinatalHistory.birth?.apgar1 ?? "—"}/
-              {activeProfile.perinatalHistory.birth?.apgar5 ?? "—"}
-            </p>
-          </section>
-        )}
-
-        <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-            Medicações em Uso ({activeMeds.length})
-          </h3>
-          {activeMeds.length === 0 ? (
-            <p className="mt-1 text-sm text-slate-500">Nenhuma medicação ativa.</p>
-          ) : (
-            <ul className="mt-2 space-y-1 text-sm">
-              {activeMeds.map((m) => (
-                <li key={m.id}>
-                  <strong>{m.name}</strong> — {m.dosage} ({m.frequency})
-                  {m.professionalName ? ` • ${m.professionalName}` : ""}
-                </li>
-              ))}
-            </ul>
+          {sections.medications && (
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                Medicações em Uso ({activeMeds.length})
+              </h3>
+              {activeMeds.length === 0 ? (
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Nenhuma medicação ativa.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {activeMeds.map((m) => (
+                    <li key={m.id}>
+                      <strong>{m.name}</strong>
+                      {m.dosage ? ` — ${m.dosage}` : ""}
+                      {m.frequency ? ` (${m.frequency})` : ""}
+                      {m.professionalName ? ` • ${m.professionalName}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           )}
-        </section>
 
-        <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-            Exames Recentes ({exams.length})
-          </h3>
-          {exams.length === 0 ? (
-            <p className="mt-1 text-sm text-slate-500">Nenhum exame registrado.</p>
-          ) : (
-            <ul className="mt-2 space-y-1 text-sm">
-              {exams.slice(0, 6).map((ex) => (
-                <li key={ex.id}>
-                  {formatDatePtBr(ex.examDate)} — <strong>{ex.title}</strong> ({ex.labName || "—"})
-                </li>
-              ))}
-            </ul>
+          {sections.exams && (
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                Exames Recentes ({exams.length})
+              </h3>
+              {exams.length === 0 ? (
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Nenhum exame registrado.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {exams.slice(0, 6).map((ex) => (
+                    <li key={ex.id}>
+                      {formatDatePtBr(ex.examDate)} — <strong>{ex.title}</strong>
+                      {ex.labName ? ` (${ex.labName})` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           )}
-        </section>
 
-        <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-            Histórico Familiar (Agrupado por Parentesco)
-          </h3>
-          {Object.keys(groupedFh).length === 0 ? (
-            <p className="mt-1 text-sm text-slate-500">Nenhum antecedente registrado.</p>
-          ) : (
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {Object.entries(groupedFh).map(([kinship, list]) => (
-                <div key={kinship} className="rounded-lg border border-slate-200 p-2.5 text-sm dark:border-slate-800">
-                  <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">{kinship}</p>
-                  <p className="mt-0.5 text-xs">
-                    {list.map((i) => `${i.conditionLabel}${i.notes ? ` (${i.notes})` : ""}`).join("; ")}
-                  </p>
+          {sections.surgeries && (
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                Cirurgias e Internações ({surgeries.length})
+              </h3>
+              {surgeries.length === 0 ? (
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Nenhuma cirurgia ou internação registrada.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {surgeries.map((sh) => (
+                    <li key={sh.id}>
+                      {formatDatePtBr(sh.startDate)} —{" "}
+                      <strong>
+                        [{sh.type === "surgery" ? "Cirurgia" : "Internação"}] {sh.title}
+                      </strong>{" "}
+                      ({sh.hospital}) — {sh.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {sections.vaccines && (
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                Carteira de Vacinação ({vaccines.length})
+              </h3>
+              {vaccines.length === 0 ? (
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Nenhuma vacina registrada.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {vaccines.slice(0, 10).map((v) => (
+                    <li key={v.id}>
+                      <strong>{v.name}</strong> ({v.dose}) — Aplicada:{" "}
+                      {formatDatePtBr(v.appliedDate)}
+                      {v.nextDoseDate ? ` • Próxima: ${formatDatePtBr(v.nextDoseDate)}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {sections.appointments && (
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                Consultas e Terapias ({appointments.length})
+              </h3>
+              {appointments.length === 0 ? (
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Nenhuma consulta ou terapia registrada.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {appointments.slice(0, 8).map((a) => (
+                    <li key={a.id}>
+                      {formatDatePtBr(a.startsAt)} — <strong>{a.reason}</strong>
+                      {a.professionalName ? ` (${a.professionalName})` : ""}
+                      {a.conductSummary ? ` • ${a.conductSummary}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {sections.professionals && (
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                Especialistas e Equipe ({professionals.length})
+              </h3>
+              {professionals.length === 0 ? (
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Nenhum especialista cadastrado no núcleo.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {professionals.map((p) => (
+                    <li key={p.id}>
+                      <strong>{p.name}</strong> — {p.specialty}
+                      {p.registryType && p.registryNumber
+                        ? ` (${p.registryType} ${p.registryNumber})`
+                        : ""}
+                      {p.phone || p.whatsapp ? ` • ${p.phone || p.whatsapp}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {sections.familyHistory && (
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                Histórico Familiar (Agrupado por Parentesco)
+              </h3>
+              {Object.keys(groupedFh).length === 0 ? (
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Nenhum antecedente registrado.
+                </p>
+              ) : (
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {Object.entries(groupedFh).map(([kinship, list]) => (
+                    <div
+                      key={kinship}
+                      className="rounded-lg border border-slate-200 p-2.5 text-sm dark:border-slate-800"
+                    >
+                      <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
+                        {kinship}
+                      </p>
+                      <p className="mt-0.5 text-xs">
+                        {list
+                          .map((i) => `${i.conditionLabel}${i.notes ? ` (${i.notes})` : ""}`)
+                          .join("; ")}
+                      </p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              )}
+            </section>
           )}
-        </section>
 
-        <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/60">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
-          <p>{NON_DIAGNOSTIC_DISCLAIMER}</p>
-        </div>
-      </article>
+          <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
+            <p>{NON_DIAGNOSTIC_DISCLAIMER}</p>
+          </div>
+        </article>
+      )}
     </div>
   );
 }

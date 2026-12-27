@@ -11,7 +11,14 @@ import {
   writeBatch,
   type Firestore
 } from "firebase/firestore";
-import { deleteObject, getDownloadURL, ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
+import {
+  deleteObject,
+  getBlob,
+  getDownloadURL,
+  ref,
+  uploadBytes,
+  type FirebaseStorage
+} from "firebase/storage";
 import type {
   Appointment,
   AssignableFamilyRole,
@@ -38,6 +45,7 @@ import {
 } from "../utils/index.js";
 import type {
   AppointmentInput,
+  AuditActorContext,
   CreateFamilyInput,
   ExamInput,
   ExamResultInput,
@@ -46,6 +54,7 @@ import type {
   HealthProfileInput,
   LabInput,
   MedicationInput,
+  MoveProfileResult,
   ProfessionalInput,
   SurgeryHospitalizationInput,
   UploadDocumentInput,
@@ -87,15 +96,34 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     userId: string,
     action: AuditLog["action"],
     entity: string,
-    entityId: string
+    entityId: string,
+    summary?: string,
+    actor?: AuditActorContext
   ): Promise<void> {
+    let actorName = actor?.displayName;
+    let actorEmail = actor?.email;
+    if (!actorName) {
+      try {
+        const famSnap = await getDoc(doc(this.db, "families", familyId));
+        if (famSnap.exists()) {
+          const fam = famSnap.data() as Family;
+          actorName = fam.members[userId]?.displayName;
+          actorEmail = actorEmail || fam.members[userId]?.email;
+        }
+      } catch {
+        // Fallback to userId only
+      }
+    }
     const id = generateId("audit");
     const log: AuditLog = {
       id,
       userId,
+      actorName,
+      actorEmail,
       action,
       entity,
       entityId,
+      summary,
       createdAt: new Date().toISOString()
     };
     await setDoc(doc(this.subCol(familyId, "auditLogs"), id), stripUndefined(log));
@@ -235,8 +263,138 @@ export class FirebaseHealthRepository implements HealthDataRepository {
       updatedAt: now
     };
     await setDoc(refDoc, stripUndefined(record));
-    await this.writeAudit(familyId, actorUid, existing ? "update" : "create", "profile", id);
+    await this.writeAudit(
+      familyId,
+      actorUid,
+      existing ? "update" : "create",
+      "profile",
+      id,
+      `${existing ? "Atualizou" : "Cadastrou"} perfil ${record.name}`
+    );
     return record;
+  }
+
+  async moveProfileToFamily(
+    sourceFamilyId: string,
+    targetFamilyId: string,
+    profileId: string,
+    actorUid: string,
+    actor?: AuditActorContext
+  ): Promise<MoveProfileResult> {
+    if (sourceFamilyId === targetFamilyId) {
+      throw new Error("Selecione um núcleo de destino diferente do núcleo atual.");
+    }
+    const [sourceSnap, targetSnap] = await Promise.all([
+      getDoc(doc(this.db, "families", sourceFamilyId)),
+      getDoc(doc(this.db, "families", targetFamilyId))
+    ]);
+    if (!sourceSnap.exists() || !targetSnap.exists()) {
+      throw new Error("Núcleo familiar de origem ou destino não encontrado.");
+    }
+    const sourceFamily = sourceSnap.data() as Family;
+    const targetFamily = targetSnap.data() as Family;
+    if (
+      sourceFamily.members[actorUid]?.role !== "admin" ||
+      targetFamily.members[actorUid]?.role !== "admin"
+    ) {
+      throw new Error("Apenas administradores de ambos os núcleos podem mover um perfil.");
+    }
+
+    const profRef = doc(this.subCol(sourceFamilyId, "profiles"), profileId);
+    const profSnap = await getDoc(profRef);
+    if (!profSnap.exists()) {
+      throw new Error("Perfil não encontrado no núcleo de origem.");
+    }
+    const profile = profSnap.data() as HealthProfile;
+    const now = new Date().toISOString();
+    const movedProfile: HealthProfile = { ...profile, familyId: targetFamilyId, updatedAt: now };
+
+    const movedCounts = {
+      exams: 0,
+      examResults: 0,
+      medications: 0,
+      vaccines: 0,
+      appointments: 0,
+      surgeriesHospitalizations: 0,
+      familyHistory: 0,
+      documents: 0
+    };
+
+    const clinicalSubs = [
+      "exams",
+      "examResults",
+      "medications",
+      "vaccines",
+      "appointments",
+      "surgeriesHospitalizations",
+      "familyHistory"
+    ] as const;
+
+    const batch = writeBatch(this.db);
+    batch.set(doc(this.subCol(targetFamilyId, "profiles"), profileId), stripUndefined(movedProfile));
+    batch.delete(profRef);
+
+    for (const sub of clinicalSubs) {
+      const snap = await getDocs(
+        query(this.subCol(sourceFamilyId, sub), where("profileId", "==", profileId))
+      );
+      movedCounts[sub] = snap.docs.length;
+      for (const d of snap.docs) {
+        batch.set(doc(this.subCol(targetFamilyId, sub), d.id), stripUndefined(d.data()));
+        batch.delete(d.ref);
+      }
+    }
+
+    // Migrar documentos (Storage + Firestore) para preservar isolamento em storage.rules
+    const docsSnap = await getDocs(
+      query(this.subCol(sourceFamilyId, "documents"), where("profileId", "==", profileId))
+    );
+    movedCounts.documents = docsSnap.docs.length;
+    for (const d of docsSnap.docs) {
+      const item = d.data() as HealthDocument;
+      let nextStoragePath = item.storagePath;
+      let nextDownloadUrl = item.downloadUrl;
+      try {
+        const oldRef = ref(this.storage, item.storagePath);
+        const blob = await getBlob(oldRef);
+        const safeFileName = item.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+        nextStoragePath = `families/${targetFamilyId}/documents/${item.id}/${safeFileName}`;
+        const newRef = ref(this.storage, nextStoragePath);
+        await uploadBytes(newRef, blob, { contentType: item.mimeType });
+        nextDownloadUrl = await getDownloadURL(newRef);
+        await deleteObject(oldRef).catch(() => undefined);
+      } catch {
+        // Mantém referência se o objeto não existir no Storage local/emulador
+      }
+      const migratedDoc: HealthDocument = {
+        ...item,
+        storagePath: nextStoragePath,
+        downloadUrl: nextDownloadUrl
+      };
+      batch.set(doc(this.subCol(targetFamilyId, "documents"), d.id), stripUndefined(migratedDoc));
+      batch.delete(d.ref);
+    }
+
+    await batch.commit();
+    await this.writeAudit(
+      sourceFamilyId,
+      actorUid,
+      "move",
+      "profile",
+      profileId,
+      `Moveu perfil ${profile.name} para o núcleo "${targetFamily.name}"`,
+      actor
+    );
+    await this.writeAudit(
+      targetFamilyId,
+      actorUid,
+      "move",
+      "profile",
+      profileId,
+      `Recebeu perfil ${profile.name} vindo do núcleo "${sourceFamily.name}"`,
+      actor
+    );
+    return { profile: movedProfile, movedCounts };
   }
 
   async deleteProfileCascade(familyId: string, profileId: string, actorUid: string): Promise<void> {
@@ -406,8 +564,49 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     const isUpdate = Boolean(input.id);
     const record: Medication = { ...input, id, createdAt: now, updatedAt: now };
     await setDoc(doc(this.subCol(familyId, "medications"), id), stripUndefined(record), { merge: true });
-    await this.writeAudit(familyId, actorUid, isUpdate ? "update" : "create", "medication", id);
+    await this.writeAudit(
+      familyId,
+      actorUid,
+      isUpdate ? "update" : "create",
+      "medication",
+      id,
+      `${isUpdate ? "Atualizou" : "Cadastrou"} medicação ${record.name}`
+    );
     return record;
+  }
+
+  async recordMedicationDose(
+    familyId: string,
+    medicationId: string,
+    actorUid: string,
+    recordedBy: string,
+    notes?: string
+  ): Promise<Medication> {
+    const medRef = doc(this.subCol(familyId, "medications"), medicationId);
+    const snap = await getDoc(medRef);
+    if (!snap.exists()) {
+      throw new Error("Medicação não encontrada.");
+    }
+    const existing = snap.data() as Medication;
+    const now = new Date().toISOString();
+    const updated: Medication = {
+      ...existing,
+      lastDoseTakenAt: now,
+      lastDoseRecordedBy: recordedBy.trim() || "Responsável",
+      lastDoseNotes: notes?.trim() || undefined,
+      updatedAt: now
+    };
+    await setDoc(medRef, stripUndefined(updated), { merge: true });
+    await this.writeAudit(
+      familyId,
+      actorUid,
+      "update",
+      "medication",
+      medicationId,
+      `Registrou dose aplicada de ${existing.name}`,
+      { uid: actorUid, displayName: recordedBy }
+    );
+    return updated;
   }
 
   async deleteMedication(familyId: string, id: string, actorUid: string): Promise<void> {

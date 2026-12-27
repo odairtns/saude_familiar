@@ -100,7 +100,7 @@ export interface ExamTypeOption {
 }
 
 export const EXAM_TYPES: readonly ExamTypeOption[] = [
-  { code: "PAINEL_MULTIPLO", label: "Painel / Múltiplos Exames (Opcional)", defaultCategory: "lab" },
+  { code: "PAINEL_MULTIPLO", label: "Painel / Múltiplos Exames", defaultCategory: "lab" },
   { code: "HEMOGRAMA_COMPLETO", label: "Hemograma Completo", defaultCategory: "lab" },
   { code: "PERFIL_TIREOIDIANO", label: "Perfil Tireoidiano (TSH / T4 Livre)", defaultCategory: "lab" },
   { code: "PERFIL_LIPIDICO", label: "Perfil Lipídico", defaultCategory: "lab" },

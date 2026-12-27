@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEMO_USER,
   DemoHealthRepository,
@@ -12,6 +12,7 @@ import {
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -49,6 +50,8 @@ interface AppContextValue {
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
+  deleteAccount: (confirmation: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -69,6 +72,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeFamilyId, setActiveFamilyId] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<HealthProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const authFlowLockRef = useRef(false);
 
   const demoRepo = useMemo(() => new DemoHealthRepository(), []);
   const firebaseClient = useMemo(() => getFirebaseClient(), []);
@@ -165,10 +169,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const unsub = onAuthStateChanged(firebaseClient.auth, async (fbUser) => {
       try {
         setFirebaseUser(fbUser);
+        if (authFlowLockRef.current) {
+          return;
+        }
         if (fbUser) {
           const session: SessionUser = {
             uid: fbUser.uid,
-            displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Usuário",
+            displayName: fbUser.displayName?.trim() || fbUser.email?.split("@")[0] || "Usuário",
             email: fbUser.email || "",
             isDemo: false
           };
@@ -222,26 +229,129 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signInWithGoogle = useCallback(async () => {
     if (!firebaseClient) throw new Error("Firebase não configurado neste ambiente.");
     if (typeof window !== "undefined") window.localStorage.removeItem(DEMO_FLAG_KEY);
-    await signInWithPopup(firebaseClient.auth, firebaseClient.googleProvider);
-  }, [firebaseClient]);
+    authFlowLockRef.current = true;
+    try {
+      const cred = await signInWithPopup(firebaseClient.auth, firebaseClient.googleProvider);
+      setFirebaseUser(cred.user);
+      const session: SessionUser = {
+        uid: cred.user.uid,
+        displayName: cred.user.displayName?.trim() || cred.user.email?.split("@")[0] || "Usuário",
+        email: cred.user.email || "",
+        isDemo: false
+      };
+      setUser(session);
+      setLoading(false);
+      const repo = new FirebaseHealthRepository(firebaseClient.db, firebaseClient.storage);
+      await loadFamiliesAndProfiles(session, repo);
+    } finally {
+      authFlowLockRef.current = false;
+    }
+  }, [firebaseClient, loadFamiliesAndProfiles]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
       if (!firebaseClient) throw new Error("Firebase não configurado neste ambiente.");
       if (typeof window !== "undefined") window.localStorage.removeItem(DEMO_FLAG_KEY);
-      await signInWithEmailAndPassword(firebaseClient.auth, email, password);
+      authFlowLockRef.current = true;
+      try {
+        const cred = await signInWithEmailAndPassword(firebaseClient.auth, email.trim(), password);
+        setFirebaseUser(cred.user);
+        const session: SessionUser = {
+          uid: cred.user.uid,
+          displayName: cred.user.displayName?.trim() || cred.user.email?.split("@")[0] || "Usuário",
+          email: cred.user.email || email.trim(),
+          isDemo: false
+        };
+        setUser(session);
+        setLoading(false);
+        const repo = new FirebaseHealthRepository(firebaseClient.db, firebaseClient.storage);
+        await loadFamiliesAndProfiles(session, repo);
+      } finally {
+        authFlowLockRef.current = false;
+      }
     },
-    [firebaseClient]
+    [firebaseClient, loadFamiliesAndProfiles]
   );
 
   const signUpWithEmail = useCallback(
     async (name: string, email: string, password: string) => {
       if (!firebaseClient) throw new Error("Firebase não configurado neste ambiente.");
       if (typeof window !== "undefined") window.localStorage.removeItem(DEMO_FLAG_KEY);
-      const cred = await createUserWithEmailAndPassword(firebaseClient.auth, email, password);
-      await updateProfile(cred.user, { displayName: name });
+      const trimmedName = name.trim() || email.trim().split("@")[0] || "Usuário";
+      authFlowLockRef.current = true;
+      try {
+        const cred = await createUserWithEmailAndPassword(
+          firebaseClient.auth,
+          email.trim(),
+          password
+        );
+        await updateProfile(cred.user, { displayName: trimmedName });
+        setFirebaseUser(cred.user);
+        const session: SessionUser = {
+          uid: cred.user.uid,
+          displayName: trimmedName,
+          email: cred.user.email || email.trim(),
+          isDemo: false
+        };
+        setUser(session);
+        setLoading(false);
+        const repo = new FirebaseHealthRepository(firebaseClient.db, firebaseClient.storage);
+        await loadFamiliesAndProfiles(session, repo);
+      } finally {
+        authFlowLockRef.current = false;
+      }
+    },
+    [firebaseClient, loadFamiliesAndProfiles]
+  );
+
+  const resetPassword = useCallback(
+    async (email: string) => {
+      if (!firebaseClient) throw new Error("Firebase não configurado neste ambiente.");
+      await sendPasswordResetEmail(firebaseClient.auth, email.trim());
     },
     [firebaseClient]
+  );
+
+  const deleteAccount = useCallback(
+    async (confirmation: string) => {
+      if (user?.isDemo) {
+        if (typeof window !== "undefined") {
+          window.localStorage.removeItem(DEMO_FLAG_KEY);
+          window.localStorage.removeItem("saude_familiar_v2_demo_store");
+        }
+        demoRepo.reset();
+        setUser(null);
+        setFamilies([]);
+        setProfiles([]);
+        setActiveFamilyId(null);
+        setActiveProfileId(null);
+        return;
+      }
+      if (!firebaseClient || !firebaseUser) {
+        throw new Error("Sessão autenticada não encontrada.");
+      }
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ confirmation })
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || "Não foi possível excluir a conta.");
+      }
+      await signOut(firebaseClient.auth).catch(() => undefined);
+      setUser(null);
+      setFirebaseUser(null);
+      setFamilies([]);
+      setProfiles([]);
+      setActiveFamilyId(null);
+      setActiveProfileId(null);
+    },
+    [user, demoRepo, firebaseClient, firebaseUser]
   );
 
   const logout = useCallback(async () => {
@@ -295,6 +405,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
+        resetPassword,
+        deleteAccount,
         logout
       }}
     >

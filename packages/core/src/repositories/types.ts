@@ -68,6 +68,26 @@ export type FamilyHistoryInput = Omit<FamilyHistoryItem, "id" | "createdAt" | "u
   id?: string;
 };
 
+export interface AuditActorContext {
+  uid: string;
+  displayName?: string;
+  email?: string;
+}
+
+export interface MoveProfileResult {
+  profile: HealthProfile;
+  movedCounts: {
+    exams: number;
+    examResults: number;
+    medications: number;
+    vaccines: number;
+    appointments: number;
+    surgeriesHospitalizations: number;
+    familyHistory: number;
+    documents: number;
+  };
+}
+
 export interface UploadDocumentInput {
   profileId: string;
   relatedCollection: RelatedDocumentCollection;
@@ -96,6 +116,13 @@ export interface HealthDataRepository {
   listProfiles(familyId: string): Promise<HealthProfile[]>;
   saveProfile(familyId: string, profile: HealthProfileInput, actorUid: string): Promise<HealthProfile>;
   deleteProfileCascade(familyId: string, profileId: string, actorUid: string): Promise<void>;
+  moveProfileToFamily(
+    sourceFamilyId: string,
+    targetFamilyId: string,
+    profileId: string,
+    actorUid: string,
+    actor?: AuditActorContext
+  ): Promise<MoveProfileResult>;
 
   listProfessionals(familyId: string): Promise<Professional[]>;
   saveProfessional(familyId: string, input: ProfessionalInput, actorUid: string): Promise<Professional>;
@@ -117,6 +144,13 @@ export interface HealthDataRepository {
 
   listMedications(familyId: string, profileId: string): Promise<Medication[]>;
   saveMedication(familyId: string, input: MedicationInput, actorUid: string): Promise<Medication>;
+  recordMedicationDose(
+    familyId: string,
+    medicationId: string,
+    actorUid: string,
+    recordedBy: string,
+    notes?: string
+  ): Promise<Medication>;
   deleteMedication(familyId: string, id: string, actorUid: string): Promise<void>;
 
   listVaccines(familyId: string, profileId: string): Promise<Vaccine[]>;

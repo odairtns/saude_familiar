@@ -1,10 +1,12 @@
 import { FAMILY_LINEAGES, NON_DIAGNOSTIC_DISCLAIMER, type FamilyLineage } from "../catalogs/index.js";
 import type {
   Appointment,
+  AuditLog,
   Exam,
   ExamResult,
   Family,
   FamilyHistoryItem,
+  FamilyMember,
   HealthDocument,
   HealthProfile,
   Lab,
@@ -185,6 +187,164 @@ export function formatDatePtBr(dateStr?: string | null): string {
   const [y, m, d] = datePart.split("-");
   if (!y || !m || !d) return dateStr;
   return `${d}/${m}/${y}`;
+}
+
+export function formatDateTimePtBr(isoStr?: string | null): string {
+  if (!isoStr) return "—";
+  const date = new Date(isoStr);
+  if (Number.isNaN(date.getTime())) return formatDatePtBr(isoStr);
+  const dd = String(date.getDate()).padStart(2, "0");
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const yyyy = date.getFullYear();
+  const hh = String(date.getHours()).padStart(2, "0");
+  const min = String(date.getMinutes()).padStart(2, "0");
+  return `${dd}/${mm}/${yyyy} às ${hh}:${min}`;
+}
+
+export function mapFirebaseAuthError(error: unknown): string {
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  const combined = `${code} ${message}`;
+
+  if (combined.includes("auth/email-already-in-use")) {
+    return "Este e-mail já está cadastrado. Tente entrar com sua senha ou recuperar o acesso.";
+  }
+  if (
+    combined.includes("auth/invalid-credential") ||
+    combined.includes("auth/wrong-password") ||
+    combined.includes("auth/user-not-found")
+  ) {
+    return "E-mail ou senha incorretos. Confira os dados ou clique em \"Esqueci minha senha\".";
+  }
+  if (combined.includes("auth/weak-password")) {
+    return "A senha precisa ter pelo menos 6 caracteres.";
+  }
+  if (combined.includes("auth/invalid-email")) {
+    return "Informe um endereço de e-mail válido.";
+  }
+  if (combined.includes("auth/too-many-requests")) {
+    return "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.";
+  }
+  if (combined.includes("auth/popup-closed-by-user") || combined.includes("auth/cancelled-popup-request")) {
+    return "A janela de login com o Google foi fechada antes de concluir.";
+  }
+  if (combined.includes("auth/network-request-failed")) {
+    return "Sem conexão com a internet. Verifique sua rede e tente novamente.";
+  }
+  if (combined.includes("Firebase: Error")) {
+    return "Não foi possível concluir a autenticação. Verifique seus dados e tente novamente.";
+  }
+  return message || "Não foi possível concluir a autenticação.";
+}
+
+const AUDIT_ACTION_VERBS: Record<AuditLog["action"], string> = {
+  create: "cadastrou",
+  update: "atualizou",
+  delete: "excluiu",
+  export: "exportou",
+  move: "moveu"
+};
+
+const AUDIT_ENTITY_LABELS: Record<string, string> = {
+  family: "núcleo familiar",
+  invite: "convite familiar",
+  profile: "ficha de perfil",
+  professional: "especialista",
+  lab: "laboratório/clínica",
+  exam: "exame/laudo",
+  medication: "medicação",
+  vaccine: "vacina",
+  appointment: "consulta",
+  surgeryHospitalization: "cirurgia/internação",
+  familyHistory: "histórico familiar",
+  familyHistoryCopy: "cópia de histórico familiar",
+  document: "documento anexo"
+};
+
+export function formatAuditLogEntry(
+  log: AuditLog,
+  members?: Record<string, FamilyMember>
+): { actorLabel: string; description: string; dateTimeLabel: string } {
+  const member = members?.[log.userId];
+  const actorLabel =
+    log.actorName?.trim() ||
+    member?.displayName?.trim() ||
+    log.actorEmail?.trim() ||
+    member?.email?.trim() ||
+    "Responsável";
+
+  const verb = AUDIT_ACTION_VERBS[log.action] ?? "registrou ação em";
+  const entityLabel = AUDIT_ENTITY_LABELS[log.entity] ?? log.entity;
+  const description = log.summary?.trim() || `${verb} ${entityLabel}`;
+
+  return {
+    actorLabel,
+    description,
+    dateTimeLabel: formatDateTimePtBr(log.createdAt)
+  };
+}
+
+export function computeNiceYDomain(values: number[]): [number, number] {
+  const finite = values.filter((v) => typeof v === "number" && Number.isFinite(v));
+  if (finite.length === 0) return [0, 10];
+  const minVal = Math.min(...finite);
+  const maxVal = Math.max(...finite);
+  const span = maxVal - minVal;
+  const rawStep = span > 0 ? span / 4 : Math.max(Math.abs(maxVal) * 0.25, 1);
+
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const normalized = rawStep / magnitude;
+  let niceFraction = 1;
+  if (normalized <= 1) niceFraction = 1;
+  else if (normalized <= 2) niceFraction = 2;
+  else if (normalized <= 5) niceFraction = 5;
+  else niceFraction = 10;
+
+  const step = niceFraction * magnitude;
+  const niceMin = Math.max(0, Math.floor((minVal - step * 0.4) / step) * step);
+  let niceMax = Math.ceil((maxVal + step * 0.4) / step) * step;
+  if (niceMax <= niceMin) niceMax = niceMin + step;
+
+  const decimals = step < 1 ? Math.min(2, Math.ceil(-Math.log10(step))) : 0;
+  return [Number(niceMin.toFixed(decimals)), Number(niceMax.toFixed(decimals))];
+}
+
+export function generateRecurringAppointmentDates(
+  startLocalDateTime: string,
+  pattern: "weekly" | "biweekly" | "monthly",
+  count: number
+): string[] {
+  const safeCount = Math.max(1, Math.min(24, Math.floor(count)));
+  const base = new Date(startLocalDateTime);
+  if (Number.isNaN(base.getTime())) return [startLocalDateTime];
+
+  const hasTime = startLocalDateTime.includes("T");
+  const results: string[] = [];
+
+  for (let i = 0; i < safeCount; i += 1) {
+    const next = new Date(base.getTime());
+    if (pattern === "weekly") {
+      next.setDate(base.getDate() + i * 7);
+    } else if (pattern === "biweekly") {
+      next.setDate(base.getDate() + i * 14);
+    } else {
+      next.setMonth(base.getMonth() + i);
+    }
+    const yyyy = next.getFullYear();
+    const mm = String(next.getMonth() + 1).padStart(2, "0");
+    const dd = String(next.getDate()).padStart(2, "0");
+    if (hasTime) {
+      const hh = String(next.getHours()).padStart(2, "0");
+      const min = String(next.getMinutes()).padStart(2, "0");
+      results.push(`${yyyy}-${mm}-${dd}T${hh}:${min}`);
+    } else {
+      results.push(`${yyyy}-${mm}-${dd}`);
+    }
+  }
+  return results;
 }
 
 export function buildProfileExportBundle(params: {

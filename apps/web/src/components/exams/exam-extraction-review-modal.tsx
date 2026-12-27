@@ -271,9 +271,10 @@ export function ExamExtractionReviewModal({
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
           <div>
             <h2 className="text-lg font-bold">
-              {editingExam ? "Editar Exame ou Laudo" : "Novo Exame ou Laudo (Revisão / Manual)"}
+              {editingExam ? "Editar Exame ou Laudo" : "Novo Exame ou Laudo (Revisão / Manual)"} —{" "}
+              {activeProfile.name}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Você pode extrair biomarcadores de um PDF com conferência obrigatória ou preencher 100% manualmente.
             </p>
           </div>
@@ -295,7 +296,7 @@ export function ExamExtractionReviewModal({
               type="file"
               accept=".pdf,image/jpeg,image/png,image/webp"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="text-xs"
+              className="block max-w-full text-xs text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-teal-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-teal-800 hover:file:bg-teal-200 dark:text-slate-200 dark:file:bg-slate-800 dark:file:text-teal-300 dark:hover:file:bg-slate-700"
             />
             <button
               type="button"

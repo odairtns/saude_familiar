@@ -1,8 +1,14 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { CalendarPlus, Download, Pencil, Plus, Trash2 } from "lucide-react";
-import { formatDatePtBr, type Appointment, type HealthDocument } from "@saude-familiar/core";
+import { CalendarPlus, Download, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
+import {
+  formatDatePtBr,
+  generateId,
+  generateRecurringAppointmentDates,
+  type Appointment,
+  type HealthDocument
+} from "@saude-familiar/core";
 import { DocumentUploader } from "@/components/documents/document-uploader";
 import { ProfessionalSelect } from "@/components/selectors/entity-selectors";
 import { useApp } from "@/lib/app-context";
@@ -81,6 +87,10 @@ export default function ConsultasPage() {
   const [reason, setReason] = useState("");
   const [conductSummary, setConductSummary] = useState("");
   const [status, setStatus] = useState<Appointment["status"]>("scheduled");
+  const [recurrencePattern, setRecurrencePattern] = useState<
+    "none" | "weekly" | "biweekly" | "monthly"
+  >("none");
+  const [recurrenceCount, setRecurrenceCount] = useState(4);
   const [notes, setNotes] = useState("");
 
   const loadAll = useCallback(async () => {
@@ -117,6 +127,8 @@ export default function ConsultasPage() {
     setReason("");
     setConductSummary("");
     setStatus("scheduled");
+    setRecurrencePattern("none");
+    setRecurrenceCount(4);
     setNotes("");
   }
 
@@ -129,6 +141,8 @@ export default function ConsultasPage() {
     setReason(appt.reason);
     setConductSummary(appt.conductSummary || "");
     setStatus(appt.status);
+    setRecurrencePattern(appt.recurrencePattern ?? "none");
+    setRecurrenceCount(1);
     setNotes(appt.notes || "");
     setShowForm(true);
   }
@@ -136,22 +150,48 @@ export default function ConsultasPage() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!user || !activeFamily || !activeProfile) return;
-    await repository.saveAppointment(
-      activeFamily.id,
-      {
-        id: editingId,
-        profileId: activeProfile.id,
-        professionalId,
-        professionalName,
-        startsAt,
-        location: location.trim(),
-        reason: reason.trim(),
-        conductSummary: conductSummary.trim(),
-        status,
-        notes: notes.trim()
-      },
-      user.uid
-    );
+
+    if (!editingId && recurrencePattern !== "none" && recurrenceCount > 1) {
+      const groupId = generateId("rec");
+      const dates = generateRecurringAppointmentDates(startsAt, recurrencePattern, recurrenceCount);
+      for (const dt of dates) {
+        await repository.saveAppointment(
+          activeFamily.id,
+          {
+            profileId: activeProfile.id,
+            professionalId,
+            professionalName,
+            startsAt: dt,
+            location: location.trim(),
+            reason: reason.trim(),
+            conductSummary: conductSummary.trim(),
+            status,
+            recurrencePattern,
+            recurrenceGroupId: groupId,
+            notes: notes.trim()
+          },
+          user.uid
+        );
+      }
+    } else {
+      await repository.saveAppointment(
+        activeFamily.id,
+        {
+          id: editingId,
+          profileId: activeProfile.id,
+          professionalId,
+          professionalName,
+          startsAt,
+          location: location.trim(),
+          reason: reason.trim(),
+          conductSummary: conductSummary.trim(),
+          status,
+          recurrencePattern,
+          notes: notes.trim()
+        },
+        user.uid
+      );
+    }
     resetForm();
     setShowForm(false);
     await loadAll();
@@ -163,9 +203,14 @@ export default function ConsultasPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Consultas e Atendimentos</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Linha do tempo cronológica de consultas médicas e sessões terapêuticas, com exportação para calendário.
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold">Consultas e Terapias</h1>
+            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+              Para: {activeProfile.name}
+            </span>
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Agenda de consultas médicas e terapias (com suporte a sessões recorrentes) e exportação para calendário.
           </p>
         </div>
         <button
@@ -184,7 +229,7 @@ export default function ConsultasPage() {
       {showForm && (
         <form onSubmit={handleSave} className="card-surface space-y-4 p-5">
           <h2 className="text-base font-semibold">
-            {editingId ? "Editar Consulta" : "Registrar Consulta"}
+            {editingId ? "Editar Consulta" : "Registrar Consulta"} — {activeProfile.name}
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -227,6 +272,42 @@ export default function ConsultasPage() {
                 <option value="canceled">Cancelada</option>
               </select>
             </div>
+            {!editingId && (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Repetição (opcional)</label>
+                  <select
+                    value={recurrencePattern}
+                    onChange={(e) =>
+                      setRecurrencePattern(
+                        e.target.value as "none" | "weekly" | "biweekly" | "monthly"
+                      )
+                    }
+                    className="input-field"
+                  >
+                    <option value="none">Não repetir (sessão única)</option>
+                    <option value="weekly">Semanal (toda semana)</option>
+                    <option value="biweekly">Quinzenal (a cada 14 dias)</option>
+                    <option value="monthly">Mensal (todo mês)</option>
+                  </select>
+                </div>
+                {recurrencePattern !== "none" && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">
+                      Quantidade de sessões (2 a 24)
+                    </label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={24}
+                      value={recurrenceCount}
+                      onChange={(e) => setRecurrenceCount(Number(e.target.value) || 2)}
+                      className="input-field"
+                    />
+                  </div>
+                )}
+              </>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium">Local / Clínica</label>
@@ -310,9 +391,19 @@ export default function ConsultasPage() {
                           ? "Concluída"
                           : "Cancelada"}
                     </span>
+                    {appt.recurrencePattern && appt.recurrencePattern !== "none" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+                        <Repeat className="h-3 w-3" />
+                        {appt.recurrencePattern === "weekly"
+                          ? "Semanal"
+                          : appt.recurrencePattern === "biweekly"
+                            ? "Quinzenal"
+                            : "Mensal"}
+                      </span>
+                    )}
                   </div>
                   <h3 className="mt-1 text-base font-semibold">{appt.reason}</h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
                     {appt.professionalName || "Especialista não vinculado"}
                     {appt.location ? ` • ${appt.location}` : ""}
                   </p>
@@ -321,10 +412,11 @@ export default function ConsultasPage() {
                   <button
                     type="button"
                     onClick={() => startEdit(appt)}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-teal-50 hover:text-teal-700"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 hover:bg-teal-50 hover:text-teal-700 dark:text-slate-200 dark:hover:bg-slate-800"
                     title="Editar consulta e anotações"
                   >
-                    <Pencil className="h-4 w-4" />
+                    <Pencil className="h-3.5 w-3.5" />
+                    Editar
                   </button>
                   <button
                     type="button"
@@ -332,10 +424,11 @@ export default function ConsultasPage() {
                       await repository.deleteAppointment(activeFamily.id, appt.id, user.uid);
                       await loadAll();
                     }}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
                     title="Excluir consulta"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Excluir
                   </button>
                 </div>
               </div>
@@ -362,7 +455,7 @@ export default function ConsultasPage() {
                   className="btn-secondary py-1 text-xs"
                 >
                   <Download className="h-3.5 w-3.5 text-teal-600" />
-                  Baixar .ics (Outlook / Apple)
+                  Salvar na agenda (.ics)
                 </button>
               </div>
 

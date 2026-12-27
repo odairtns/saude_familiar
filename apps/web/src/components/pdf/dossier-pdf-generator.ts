@@ -1,15 +1,18 @@
 import { jsPDF } from "jspdf";
 import {
+  DEFAULT_DOSSIER_SECTIONS,
   NON_DIAGNOSTIC_DISCLAIMER,
   formatAgeLabel,
   formatDatePtBr,
   groupFamilyHistoryByKinship,
   type Appointment,
+  type DossierSectionSelection,
   type Exam,
   type ExamResult,
   type FamilyHistoryItem,
   type HealthProfile,
   type Medication,
+  type Professional,
   type SurgeryHospitalization,
   type Vaccine
 } from "@saude-familiar/core";
@@ -24,6 +27,8 @@ export interface DossierPdfData {
   appointments: Appointment[];
   surgeriesHospitalizations: SurgeryHospitalization[];
   familyHistory: FamilyHistoryItem[];
+  professionals?: Professional[];
+  sections?: DossierSectionSelection;
 }
 
 export function generateDossierPdf(data: DossierPdfData): void {
@@ -107,10 +112,15 @@ export function generateDossierPdf(data: DossierPdfData): void {
     );
   }
 
-  // Dados Gestacionais e Perinatais (respeitando FR-005a)
-  if (data.profile.showPerinatalInSummary && data.profile.perinatalHistory) {
+  const sections: DossierSectionSelection = {
+    ...DEFAULT_DOSSIER_SECTIONS,
+    ...(data.sections ?? {})
+  };
+
+  // Dados Gestacionais e Perinatais (respeitando FR-005a e seleção do usuário)
+  if (sections.perinatal && data.profile.showPerinatalInSummary && data.profile.perinatalHistory) {
     const p = data.profile.perinatalHistory;
-    addSectionTitle("2. Dados Gestacionais e Perinatais");
+    addSectionTitle("Dados Gestacionais e Perinatais");
     if (p.gestation) {
       addWrapped(
         `Semanas: ${p.gestation.gestationWeeks ?? "—"} | Intercorrências: ${p.gestation.complications || "Nenhuma"}`,
@@ -127,90 +137,115 @@ export function generateDossierPdf(data: DossierPdfData): void {
   }
 
   // Medicações Ativas
-  addSectionTitle("Medicações em Uso Atual");
-  const activeMeds = data.medications.filter((m) => m.isActive);
-  if (activeMeds.length === 0) {
-    addWrapped("Nenhuma medicação ativa registrada.");
-  } else {
-    activeMeds.forEach((m) => {
-      addWrapped(
-        `${m.name} — ${m.dosage} (${m.frequency}) | Início: ${formatDatePtBr(m.startDate)}${m.professionalName ? ` | Prescritor: ${m.professionalName}` : ""}${m.sideEffects ? ` | Reações: ${m.sideEffects}` : ""}`,
-        "•"
-      );
-    });
+  if (sections.medications) {
+    addSectionTitle("Medicações em Uso Atual");
+    const activeMeds = data.medications.filter((m) => m.isActive);
+    if (activeMeds.length === 0) {
+      addWrapped("Nenhuma medicação ativa registrada.");
+    } else {
+      activeMeds.forEach((m) => {
+        addWrapped(
+          `${m.name} — ${m.dosage} (${m.frequency}) | Início: ${formatDatePtBr(m.startDate)}${m.professionalName ? ` | Prescritor: ${m.professionalName}` : ""}${m.sideEffects ? ` | Reações: ${m.sideEffects}` : ""}`,
+          "•"
+        );
+      });
+    }
   }
 
   // Últimos Exames e Biomarcadores
-  addSectionTitle("Exames Recentes e Biomarcadores");
-  if (data.exams.length === 0) {
-    addWrapped("Nenhum exame registrado.");
-  } else {
-    data.exams.slice(0, 8).forEach((ex) => {
-      const markers = data.examResults
-        .filter((r) => r.examId === ex.id)
-        .map(
-          (r) =>
-            `${r.biomarkerStandardName}: ${r.valueNumeric ?? r.valueText} ${r.unit}${r.isOutOfRange ? " [fora da ref.]" : ""}`
-        )
-        .join("; ");
-      addWrapped(
-        `${formatDatePtBr(ex.examDate)} — ${ex.title} (${ex.labName || "Lab não informado"})${markers ? ` | ${markers}` : ""}`,
-        "•"
-      );
-    });
+  if (sections.exams) {
+    addSectionTitle("Exames Recentes e Biomarcadores");
+    if (data.exams.length === 0) {
+      addWrapped("Nenhum exame registrado.");
+    } else {
+      data.exams.slice(0, 8).forEach((ex) => {
+        const markers = data.examResults
+          .filter((r) => r.examId === ex.id)
+          .map(
+            (r) =>
+              `${r.biomarkerStandardName}: ${r.valueNumeric ?? r.valueText} ${r.unit}${r.isOutOfRange ? " [fora da ref.]" : ""}`
+          )
+          .join("; ");
+        addWrapped(
+          `${formatDatePtBr(ex.examDate)} — ${ex.title} (${ex.labName || "Lab não informado"})${markers ? ` | ${markers}` : ""}`,
+          "•"
+        );
+      });
+    }
   }
 
   // Vacinas
-  addSectionTitle("Vacinas Recentes e Próximas Doses");
-  if (data.vaccines.length === 0) {
-    addWrapped("Nenhuma vacina registrada.");
-  } else {
-    data.vaccines.slice(0, 10).forEach((v) => {
-      addWrapped(
-        `${v.name} (${v.dose}) — Aplicada: ${formatDatePtBr(v.appliedDate)} | Próxima: ${formatDatePtBr(v.nextDoseDate)}`,
-        "•"
-      );
-    });
+  if (sections.vaccines) {
+    addSectionTitle("Vacinas Recentes e Próximas Doses");
+    if (data.vaccines.length === 0) {
+      addWrapped("Nenhuma vacina registrada.");
+    } else {
+      data.vaccines.slice(0, 10).forEach((v) => {
+        addWrapped(
+          `${v.name} (${v.dose}) — Aplicada: ${formatDatePtBr(v.appliedDate)} | Próxima: ${formatDatePtBr(v.nextDoseDate)}`,
+          "•"
+        );
+      });
+    }
   }
 
   // Cirurgias e Internações
-  addSectionTitle("Cirurgias e Internações");
-  if (data.surgeriesHospitalizations.length === 0) {
-    addWrapped("Nenhuma cirurgia ou internação registrada.");
-  } else {
-    data.surgeriesHospitalizations.forEach((sh) => {
-      addWrapped(
-        `${formatDatePtBr(sh.startDate)} — [${sh.type === "surgery" ? "Cirurgia" : "Internação"}] ${sh.title} (${sh.hospital}) — ${sh.reason}`,
-        "•"
-      );
-    });
+  if (sections.surgeries) {
+    addSectionTitle("Cirurgias e Internações");
+    if (data.surgeriesHospitalizations.length === 0) {
+      addWrapped("Nenhuma cirurgia ou internação registrada.");
+    } else {
+      data.surgeriesHospitalizations.forEach((sh) => {
+        addWrapped(
+          `${formatDatePtBr(sh.startDate)} — [${sh.type === "surgery" ? "Cirurgia" : "Internação"}] ${sh.title} (${sh.hospital}) — ${sh.reason}`,
+          "•"
+        );
+      });
+    }
   }
 
   // Histórico Familiar agrupado por parentesco (FR-019)
-  addSectionTitle("Histórico Familiar (Antecedentes Hereditários)");
-  const groupedFh = groupFamilyHistoryByKinship(data.familyHistory);
-  const kinships = Object.keys(groupedFh);
-  if (kinships.length === 0) {
-    addWrapped("Nenhum antecedente hereditário registrado.");
-  } else {
-    kinships.forEach((kinship) => {
-      const text = groupedFh[kinship]
-        .map((i) => `${i.conditionLabel}${i.notes ? ` (${i.notes})` : ""}`)
-        .join("; ");
-      addWrapped(text, `${kinship}:`);
-    });
+  if (sections.familyHistory) {
+    addSectionTitle("Histórico Familiar (Antecedentes Hereditários)");
+    const groupedFh = groupFamilyHistoryByKinship(data.familyHistory);
+    const kinships = Object.keys(groupedFh);
+    if (kinships.length === 0) {
+      addWrapped("Nenhum antecedente hereditário registrado.");
+    } else {
+      kinships.forEach((kinship) => {
+        const text = groupedFh[kinship]
+          .map((i) => `${i.conditionLabel}${i.notes ? ` (${i.notes})` : ""}`)
+          .join("; ");
+        addWrapped(text, `${kinship}:`);
+      });
+    }
   }
 
-  // Últimas Consultas
-  addSectionTitle("Últimas Consultas e Próximos Agendamentos");
-  if (data.appointments.length === 0) {
-    addWrapped("Nenhuma consulta registrada.");
-  } else {
-    data.appointments.slice(0, 6).forEach((a) => {
-      addWrapped(
-        `${formatDatePtBr(a.startsAt)} — ${a.reason} (${a.professionalName || "Especialista não vinculado"})${a.conductSummary ? ` | Conduta: ${a.conductSummary}` : ""}`,
-        "•"
-      );
+  // Últimas Consultas e Terapias
+  if (sections.appointments) {
+    addSectionTitle("Últimas Consultas e Terapias");
+    if (data.appointments.length === 0) {
+      addWrapped("Nenhuma consulta registrada.");
+    } else {
+      data.appointments.slice(0, 8).forEach((a) => {
+        addWrapped(
+          `${formatDatePtBr(a.startsAt)} — ${a.reason} (${a.professionalName || "Especialista não vinculado"})${a.conductSummary ? ` | Conduta: ${a.conductSummary}` : ""}`,
+          "•"
+        );
+      });
+    }
+  }
+
+  // Especialistas e Equipe Multidisciplinar
+  if (sections.professionals && data.professionals && data.professionals.length > 0) {
+    addSectionTitle("Especialistas e Equipe de Acompanhamento");
+    data.professionals.forEach((prof) => {
+      const reg =
+        prof.registryType && prof.registryNumber
+          ? ` • ${prof.registryType} ${prof.registryNumber}`
+          : "";
+      const phone = prof.phone || prof.whatsapp ? ` • Tel: ${prof.phone || prof.whatsapp}` : "";
+      addWrapped(`${prof.name} (${prof.specialty})${reg}${phone}`, "•");
     });
   }
 

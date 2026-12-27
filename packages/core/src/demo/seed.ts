@@ -121,7 +121,7 @@ export function createDemoSeedState(): DemoStoreState {
       relationship: "Titular (Eu)",
       sex: "Feminino",
       bloodType: "A+",
-      allergies: ["Nenhuma alergia conhecida"],
+      allergies: [],
       chronicConditions: ["Enxaqueca episódica"],
       emergencyContact: {
         name: "Rafael Exemplo",

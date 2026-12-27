@@ -359,7 +359,7 @@ export default function EspecialistasPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Buscar por nome ou especialidade..."
-          className="input-field ml-auto max-w-xs"
+          className="input-field w-full sm:ml-auto sm:max-w-xs"
         />
       </div>
 

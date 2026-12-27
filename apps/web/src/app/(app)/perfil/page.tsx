@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Archive, Baby, ChevronDown, ChevronUp, Plus, Save, User } from "lucide-react";
+import Link from "next/link";
+import { Archive, ArrowRight, Baby, ChevronDown, ChevronUp, Plus, Save, User, Users } from "lucide-react";
 import {
   BIRTH_TYPES,
   BLOOD_TYPES,
@@ -39,10 +40,10 @@ export default function PerfilPage() {
     useApp();
 
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
-  const [profileType, setProfileType] = useState<"child" | "adult">("child");
+  const [profileType, setProfileType] = useState<"child" | "adult">("adult");
   const [name, setName] = useState("");
   const [birthDate, setBirthDate] = useState("");
-  const [relationship, setRelationship] = useState<string>("Filho(a)");
+  const [relationship, setRelationship] = useState<string>("Titular (Eu)");
   const [customRelationship, setCustomRelationship] = useState("");
   const [sex, setSex] = useState<string>("Feminino");
   const [bloodType, setBloodType] = useState<BloodType>("Não informado");
@@ -53,8 +54,8 @@ export default function PerfilPage() {
   const [emergencyRel, setEmergencyRel] = useState("");
   const [notes, setNotes] = useState("");
   const [perinatal, setPerinatal] = useState<PerinatalHistory>(emptyPerinatal());
-  const [showPerinatalInSummary, setShowPerinatalInSummary] = useState(true);
-  const [expandArchivedPerinatal, setExpandArchivedPerinatal] = useState(false);
+  const [showPerinatalInSummary, setShowPerinatalInSummary] = useState(false);
+  const [expandPerinatalForm, setExpandPerinatalForm] = useState(false);
   const [familyHistory, setFamilyHistory] = useState<FamilyHistoryItem[]>([]);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -82,15 +83,37 @@ export default function PerfilPage() {
     setNotes(profile.notes || "");
     setPerinatal(profile.perinatalHistory || emptyPerinatal());
     setShowPerinatalInSummary(profile.showPerinatalInSummary);
-    setExpandArchivedPerinatal(false);
+    setExpandPerinatalForm(false);
+  }
+
+  function applyQuickPreset(preset: "self" | "adult_dependent" | "child") {
+    if (preset === "self") {
+      setProfileType("adult");
+      setRelationship("Titular (Eu)");
+      if (!name.trim() && user?.displayName && !user.isDemo) {
+        setName(user.displayName);
+      }
+      setShowPerinatalInSummary(false);
+      setExpandPerinatalForm(false);
+    } else if (preset === "adult_dependent") {
+      setProfileType("adult");
+      setRelationship("Pai");
+      setShowPerinatalInSummary(false);
+      setExpandPerinatalForm(false);
+    } else {
+      setProfileType("child");
+      setRelationship("Filho(a)");
+      setShowPerinatalInSummary(true);
+      setExpandPerinatalForm(false);
+    }
   }
 
   function startNewProfile() {
     setEditingId(undefined);
-    setProfileType("child");
-    setName("");
+    setProfileType("adult");
+    setName(profiles.length === 0 && user?.displayName && !user.isDemo ? user.displayName : "");
     setBirthDate("");
-    setRelationship("Filho(a)");
+    setRelationship(profiles.length === 0 ? "Titular (Eu)" : "Filho(a)");
     setCustomRelationship("");
     setSex("Feminino");
     setBloodType("Não informado");
@@ -101,7 +124,8 @@ export default function PerfilPage() {
     setEmergencyRel("");
     setNotes("");
     setPerinatal(emptyPerinatal());
-    setShowPerinatalInSummary(true);
+    setShowPerinatalInSummary(false);
+    setExpandPerinatalForm(false);
     setSavedMsg(null);
   }
 
@@ -196,9 +220,13 @@ export default function PerfilPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Ficha Completa do Perfil</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Dados base, alergias, condições crônicas e histórico gestacional/perinatal preservado.
+          <h1 className="text-2xl font-bold">
+            {editingId ? `Ficha de ${name || "Perfil"}` : "Novo Perfil de Saúde"}
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {profileType === "child"
+              ? "Dados base, alergias, condições crônicas e dados opcionais de gestação/nascimento."
+              : "Dados base, tipo sanguíneo, alergias, condições crônicas e contato de emergência."}
           </p>
         </div>
         <button type="button" onClick={startNewProfile} className="btn-primary">
@@ -206,6 +234,61 @@ export default function PerfilPage() {
           Novo Perfil
         </button>
       </div>
+
+      {!editingId && (
+        <section className="card-surface space-y-3 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+            Quem você está cadastrando?
+          </p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => applyQuickPreset("self")}
+              className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-medium transition ${
+                profileType === "adult" && relationship === "Titular (Eu)"
+                  ? "border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200"
+                  : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              }`}
+            >
+              <User className="h-4 w-4 shrink-0 text-teal-600" />
+              <div>
+                <p className="font-semibold">Meu perfil (Adulto)</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Uso pessoal ou titular</p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickPreset("adult_dependent")}
+              className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-medium transition ${
+                profileType === "adult" && relationship !== "Titular (Eu)"
+                  ? "border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200"
+                  : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              }`}
+            >
+              <Users className="h-4 w-4 shrink-0 text-teal-600" />
+              <div>
+                <p className="font-semibold">Familiar Adulto / Idoso</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Pais, cônjuge ou parentes</p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickPreset("child")}
+              className={`flex items-center gap-2 rounded-xl border p-3 text-left text-xs font-medium transition ${
+                profileType === "child"
+                  ? "border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200"
+                  : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              }`}
+            >
+              <Baby className="h-4 w-4 shrink-0 text-teal-600" />
+              <div>
+                <p className="font-semibold">Criança / Adolescente</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Com dados de nascimento opcionais</p>
+              </div>
+            </button>
+          </div>
+        </section>
+      )}
 
       {profiles.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -254,7 +337,7 @@ export default function PerfilPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="input-field"
-                placeholder="Nome do familiar"
+                placeholder={relationship === "Titular (Eu)" ? "Seu nome completo" : "Nome completo"}
               />
             </div>
             <div>
@@ -432,25 +515,23 @@ export default function PerfilPage() {
               </div>
             )}
 
-            {!showPerinatalInSummary && (
-              <button
-                type="button"
-                onClick={() => setExpandArchivedPerinatal((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
-              >
-                {expandArchivedPerinatal ? (
-                  <>
-                    <ChevronUp className="h-4 w-4" /> Recolher histórico perinatal arquivado
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="h-4 w-4" /> Visualizar ou editar histórico perinatal arquivado
-                  </>
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setExpandPerinatalForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-300"
+            >
+              {expandPerinatalForm ? (
+                <>
+                  <ChevronUp className="h-4 w-4" /> Recolher dados gestacionais e de nascimento (opcional)
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-4 w-4" /> Preencher ou ver dados de gestação e nascimento (opcional)
+                </>
+              )}
+            </button>
 
-            {(showPerinatalInSummary || expandArchivedPerinatal) && (
+            {expandPerinatalForm && (
               <div className="space-y-5 pt-2">
                 <div className="space-y-3 rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
                   <h3 className="text-sm font-semibold text-teal-700 dark:text-teal-400">
@@ -717,8 +798,22 @@ export default function PerfilPage() {
         )}
 
         {savedMsg && (
-          <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-800 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-200">
-            {savedMsg}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 p-3.5 text-sm text-teal-800 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-200">
+            <span className="font-medium">{savedMsg}</span>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/" className="btn-primary py-1.5 text-xs">
+                Ir para Consulta Rápida
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <button
+                type="button"
+                onClick={startNewProfile}
+                className="btn-secondary py-1.5 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Adicionar outro perfil
+              </button>
+            </div>
           </div>
         )}
 

@@ -12,7 +12,13 @@ import {
   XAxis,
   YAxis
 } from "recharts";
-import { EXAM_TYPES, formatDatePtBr, type Exam, type ExamResult } from "@saude-familiar/core";
+import {
+  EXAM_TYPES,
+  computeNiceYDomain,
+  formatDatePtBr,
+  type Exam,
+  type ExamResult
+} from "@saude-familiar/core";
 
 interface BiomarkerChartProps {
   exams: Exam[];
@@ -92,13 +98,7 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
     ...(refMin !== undefined ? [refMin] : []),
     ...(refMax !== undefined ? [refMax] : [])
   ];
-  const minVal = allYValues.length > 0 ? Math.min(...allYValues) : 0;
-  const maxVal = allYValues.length > 0 ? Math.max(...allYValues) : 10;
-  const pad = Math.max((maxVal - minVal) * 0.15, 0.5);
-  const yDomain: [number, number] = [
-    Number(Math.max(0, minVal - pad).toFixed(2)),
-    Number((maxVal + pad).toFixed(2))
-  ];
+  const yDomain: [number, number] = computeNiceYDomain(allYValues);
 
   const chartData = filtered.map((item) => ({
     date: formatDatePtBr(item.measuredAt),
@@ -113,13 +113,13 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
 
   return (
     <div className="card-surface space-y-4 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <select
             aria-label="Selecionar biomarcador"
             value={activeCode}
             onChange={(e) => setSelectedCode(e.target.value)}
-            className="input-field w-auto"
+            className="input-field sm:w-auto sm:min-w-[180px]"
           >
             {biomarkers.map(([code, name]) => (
               <option key={code} value={code}>
@@ -132,7 +132,7 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
             aria-label="Filtrar por tipo de exame"
             value={selectedExamType}
             onChange={(e) => setSelectedExamType(e.target.value)}
-            className="input-field w-auto"
+            className="input-field sm:w-auto sm:min-w-[200px]"
           >
             <option value="ALL">Todos os tipos de exame</option>
             {availableExamTypes.map((t) => (
@@ -146,7 +146,7 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
             aria-label="Filtrar por laboratório"
             value={selectedLab}
             onChange={(e) => setSelectedLab(e.target.value)}
-            className="input-field w-auto"
+            className="input-field sm:w-auto sm:min-w-[180px]"
           >
             <option value="ALL">Todos os laboratórios</option>
             {labs.map((lab) => (
@@ -229,6 +229,8 @@ export function BiomarkerChart({ exams, results }: BiomarkerChartProps) {
                 dataKey="value"
                 stroke="#0d9488"
                 strokeWidth={2.5}
+                isAnimationActive={false}
+                connectNulls
                 dot={(props) => {
                   const { cx, cy, payload } = props;
                   if (typeof cx !== "number" || typeof cy !== "number") return <g key={cx} />;

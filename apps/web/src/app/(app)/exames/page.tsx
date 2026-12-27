@@ -96,8 +96,13 @@ export default function ExamesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Exames e Laudos</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold">Exames e Laudos</h1>
+            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+              Para: {activeProfile.name}
+            </span>
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             Exames laboratoriais, imagem e laudos unificados com extração assistida e gráficos de evolução.
           </p>
         </div>
@@ -234,10 +239,12 @@ export default function ExamesPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-950 dark:text-teal-300">
-                            {exam.examTypeLabel}
-                          </span>
-                          <span className="text-xs text-slate-500">
+                          {exam.examTypeCode !== "PAINEL_MULTIPLO" && exam.examTypeLabel && (
+                            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-950 dark:text-teal-300">
+                              {exam.examTypeLabel.replace(/\s*\(Opcional\)\s*/gi, "").trim()}
+                            </span>
+                          )}
+                          <span className="text-xs text-slate-600 dark:text-slate-300">
                             {formatDatePtBr(exam.examDate)}
                           </span>
                           {exam.labName && (
@@ -248,7 +255,7 @@ export default function ExamesPage() {
                         </div>
                         <h3 className="mt-1 text-base font-semibold">{exam.title}</h3>
                         {exam.professionalName && (
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-slate-600 dark:text-slate-300">
                             Solicitante/Responsável: {exam.professionalName}
                           </p>
                         )}
@@ -261,10 +268,11 @@ export default function ExamesPage() {
                             setEditingExam(exam);
                             setModalOpen(true);
                           }}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-teal-50 hover:text-teal-700"
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 hover:bg-teal-50 hover:text-teal-700 dark:text-slate-200 dark:hover:bg-slate-800"
                           title="Editar exame e biomarcadores"
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Pencil className="h-3.5 w-3.5" />
+                          Editar
                         </button>
                         <button
                           type="button"
@@ -272,10 +280,11 @@ export default function ExamesPage() {
                             await repository.deleteExam(activeFamily.id, exam.id, user.uid);
                             await loadAll();
                           }}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
                           title="Excluir exame"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Excluir
                         </button>
                       </div>
                     </div>

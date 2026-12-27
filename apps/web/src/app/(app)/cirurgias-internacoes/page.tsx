@@ -108,8 +108,13 @@ export default function CirurgiasInternacoesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Cirurgias e Internações</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold">Cirurgias e Internações</h1>
+            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+              Para: {activeProfile.name}
+            </span>
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
             Histórico de eventos cirúrgicos e internações hospitalares com resumos de alta e anexos.
           </p>
         </div>
@@ -129,7 +134,8 @@ export default function CirurgiasInternacoesPage() {
       {showForm && (
         <form onSubmit={handleSave} className="card-surface space-y-4 p-5">
           <h2 className="text-base font-semibold">
-            {editingId ? "Editar Cirurgia ou Internação" : "Registrar Cirurgia ou Internação"}
+            {editingId ? "Editar Cirurgia ou Internação" : "Registrar Cirurgia ou Internação"} —{" "}
+            {activeProfile.name}
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>

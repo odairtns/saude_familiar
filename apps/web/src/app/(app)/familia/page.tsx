@@ -1,7 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Copy, KeyRound, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRightLeft,
+  Copy,
+  KeyRound,
+  Plus,
+  Trash2,
+  UserPlus,
+  Users
+} from "lucide-react";
 import { type AssignableFamilyRole, type FamilyInvite } from "@saude-familiar/core";
 import { useApp } from "@/lib/app-context";
 
@@ -12,6 +21,7 @@ export default function FamiliaPage() {
     repository,
     families,
     activeFamily,
+    profiles,
     selectFamily,
     refreshData,
     getIdToken
@@ -19,9 +29,12 @@ export default function FamiliaPage() {
 
   const [newFamilyName, setNewFamilyName] = useState("");
   const [invites, setInvites] = useState<FamilyInvite[]>([]);
-  const [inviteRole, setInviteRole] = useState<AssignableFamilyRole>("editor");
+  const [inviteRole, setInviteRole] = useState<AssignableFamilyRole>("viewer");
   const [acceptFamilyId, setAcceptFamilyId] = useState("");
   const [acceptCode, setAcceptCode] = useState("");
+  const [moveProfileId, setMoveProfileId] = useState("");
+  const [moveTargetFamilyId, setMoveTargetFamilyId] = useState("");
+  const [movingProfile, setMovingProfile] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,6 +51,10 @@ export default function FamiliaPage() {
   if (!user || !activeFamily) return null;
 
   const isAdmin = activeFamily.members[user.uid]?.role === "admin";
+  const adminCount = Object.values(activeFamily.members).filter((m) => m.role === "admin").length;
+  const adminTargetFamilies = families.filter(
+    (f) => f.id !== activeFamily.id && f.members[user.uid]?.role === "admin"
+  );
 
   async function handleCreateFamily(e: React.FormEvent) {
     e.preventDefault();
@@ -52,6 +69,35 @@ export default function FamiliaPage() {
     setNewFamilyName("");
     await refreshData();
     setFeedback("Novo núcleo familiar criado com sucesso.");
+  }
+
+  async function handleMoveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user || !activeFamily || !moveProfileId || !moveTargetFamilyId) return;
+    setError(null);
+    setFeedback(null);
+    setMovingProfile(true);
+    try {
+      const result = await repository.moveProfileToFamily(
+        activeFamily.id,
+        moveTargetFamilyId,
+        moveProfileId,
+        user.uid,
+        { uid: user.uid, displayName: user.displayName, email: user.email }
+      );
+      const targetName =
+        families.find((f) => f.id === moveTargetFamilyId)?.name || "núcleo de destino";
+      setMoveProfileId("");
+      setMoveTargetFamilyId("");
+      await refreshData();
+      setFeedback(
+        `Perfil "${result.profile.name}" movido com sucesso para "${targetName}" junto com seus registros clínicos.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível mover o perfil.");
+    } finally {
+      setMovingProfile(false);
+    }
   }
 
   async function handleGenerateInvite() {
@@ -102,7 +148,9 @@ export default function FamiliaPage() {
     setError(null);
     setFeedback(null);
     if (isDemo) {
-      setFeedback("No Modo Demonstração os convites são simulados localmente. Em produção, a rota /api/families/invite/accept valida o token Firebase.");
+      setFeedback(
+        "No Modo Demonstração os convites são simulados localmente. Em produção, a rota /api/families/invite/accept valida o token Firebase."
+      );
       return;
     }
     const token = await getIdToken();
@@ -130,8 +178,8 @@ export default function FamiliaPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Núcleo Familiar</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Gerencie núcleos independentes, permissões de responsáveis e convites.
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Gerencie núcleos independentes, permissões de responsáveis, convites e separação de perfis.
           </p>
         </div>
       </div>
@@ -176,8 +224,8 @@ export default function FamiliaPage() {
             type="text"
             value={newFamilyName}
             onChange={(e) => setNewFamilyName(e.target.value)}
-            placeholder="Nome de um novo núcleo (ex.: Núcleo da Irmã)"
-            className="input-field"
+            placeholder="Nome do novo núcleo (ex.: Guarda Sofia)"
+            className="input-field min-w-0"
           />
           <button type="submit" className="btn-primary shrink-0">
             <Plus className="h-4 w-4" />
@@ -186,41 +234,111 @@ export default function FamiliaPage() {
         </form>
       </section>
 
+      {/* Mover Perfil para Outro Núcleo (Isolamento em Guarda Compartilhada) */}
+      {isAdmin && profiles.length > 0 && (
+        <section className="card-surface space-y-3 p-5">
+          <div className="flex items-center gap-2">
+            <ArrowRightLeft className="h-5 w-5 text-teal-600" />
+            <h2 className="text-base font-semibold">Mover Perfil para Outro Núcleo</h2>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Quer compartilhar apenas o perfil de um filho sem expor sua ficha pessoal? Crie um novo
+            núcleo acima e mova o perfil desejado (junto com exames, medicações, vacinas e consultas).
+          </p>
+          {adminTargetFamilies.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+              Crie um segundo núcleo acima para poder separar ou mover perfis entre núcleos.
+            </p>
+          ) : (
+            <form onSubmit={handleMoveProfile} className="grid gap-3 sm:grid-cols-3">
+              <select
+                aria-label="Selecionar perfil para mover"
+                required
+                value={moveProfileId}
+                onChange={(e) => setMoveProfileId(e.target.value)}
+                className="input-field"
+              >
+                <option value="">Escolha o perfil...</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.relationship})
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Selecionar núcleo de destino"
+                required
+                value={moveTargetFamilyId}
+                onChange={(e) => setMoveTargetFamilyId(e.target.value)}
+                className="input-field"
+              >
+                <option value="">Núcleo de destino...</option>
+                {adminTargetFamilies.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                disabled={movingProfile || !moveProfileId || !moveTargetFamilyId}
+                className="btn-secondary"
+              >
+                <ArrowRightLeft className="h-4 w-4" />
+                {movingProfile ? "Movendo..." : "Mover Perfil"}
+              </button>
+            </form>
+          )}
+        </section>
+      )}
+
       {/* Membros e Permissões */}
       <section className="card-surface space-y-4 p-5">
         <h2 className="text-base font-semibold">Membros de {activeFamily.name}</h2>
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {Object.entries(activeFamily.members).map(([uid, member]) => (
-            <div key={uid} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <p className="font-medium">{member.displayName}</p>
-                <p className="text-xs text-slate-500">{member.email}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label={`Papel de ${member.displayName}`}
-                  disabled={!isAdmin}
-                  value={member.role === "caregiver" ? "editor" : member.role}
-                  onChange={(e) => handleRoleChange(uid, e.target.value as AssignableFamilyRole)}
-                  className="input-field w-auto py-1.5 text-xs"
-                >
-                  <option value="admin">Administrador (admin)</option>
-                  <option value="editor">Editor (editor)</option>
-                  <option value="viewer">Leitor (viewer)</option>
-                </select>
-                {isAdmin && uid !== user.uid && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveMember(uid)}
-                    className="rounded-lg p-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                    title="Remover membro"
+          {Object.entries(activeFamily.members).map(([uid, member]) => {
+            const isSoleAdmin = member.role === "admin" && adminCount <= 1;
+            return (
+              <div key={uid} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-medium">
+                    {member.displayName}
+                    {uid === user.uid ? " (Você)" : ""}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">{member.email}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label={`Papel de ${member.displayName}`}
+                    disabled={!isAdmin || isSoleAdmin}
+                    title={
+                      isSoleAdmin
+                        ? "Promova outro administrador antes de alterar seu próprio papel"
+                        : undefined
+                    }
+                    value={member.role === "caregiver" ? "editor" : member.role}
+                    onChange={(e) => handleRoleChange(uid, e.target.value as AssignableFamilyRole)}
+                    className="input-field w-auto py-1.5 text-xs"
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                )}
+                    <option value="admin">Administrador</option>
+                    <option value="editor">Editor</option>
+                    <option value="viewer">Leitor</option>
+                  </select>
+                  {isAdmin && uid !== user.uid && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMember(uid)}
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                      title="Remover membro"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remover
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -231,18 +349,31 @@ export default function FamiliaPage() {
             <UserPlus className="h-5 w-5 text-teal-600" />
             <h2 className="text-base font-semibold">Convidar Responsável</h2>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Gere um código de uso único (válido por 7 dias) e envie por WhatsApp ou e-mail.
+
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <p>
+              <strong>Atenção ao escopo:</strong> o convite concede acesso a{" "}
+              <strong>todos os {profiles.length} perfil(is)</strong> cadastrados no núcleo{" "}
+              <strong>{activeFamily.name}</strong>. Para compartilhar apenas um perfil específico,
+              mova-o para um núcleo separado antes de convidar.
+            </p>
+          </div>
+
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Gere um código de uso único (válido por 7 dias) e envie por WhatsApp ou e-mail. Por
+            segurança, o convite inicia em modo <strong>Leitor</strong>.
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <select
+              aria-label="Papel do convidado"
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value as AssignableFamilyRole)}
               className="input-field"
               disabled={!isAdmin}
             >
-              <option value="editor">Editor (pode cadastrar e editar)</option>
               <option value="viewer">Leitor (apenas visualizar e exportar)</option>
+              <option value="editor">Editor (pode cadastrar e editar)</option>
               <option value="admin">Administrador (controle total)</option>
             </select>
             <button
@@ -260,12 +391,19 @@ export default function FamiliaPage() {
               {invites.map((inv) => (
                 <div
                   key={inv.code}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
                 >
                   <div>
                     <p className="font-mono text-sm font-bold tracking-wider">{inv.code}</p>
-                    <p className="text-slate-500">
-                      Núcleo ID: <code>{inv.familyId}</code> • Papel: <strong>{inv.role}</strong>
+                    <p className="text-slate-600 dark:text-slate-300">
+                      Núcleo ID: <code>{inv.familyId}</code> • Papel:{" "}
+                      <strong>
+                        {inv.role === "viewer"
+                          ? "Leitor"
+                          : inv.role === "editor"
+                            ? "Editor"
+                            : "Administrador"}
+                      </strong>
                       {inv.revoked ? " • Revogado" : inv.usedBy ? " • Utilizado" : " • Ativo"}
                     </p>
                   </div>
@@ -279,22 +417,24 @@ export default function FamiliaPage() {
                           );
                           setFeedback("Dados do convite copiados.");
                         }}
-                        className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                         title="Copiar convite"
                         aria-label="Copiar convite"
                       >
-                        <Copy className="h-4 w-4" />
+                        <Copy className="h-3.5 w-3.5" />
+                        Copiar
                       </button>
                     )}
                     {!inv.revoked && !inv.usedBy && isAdmin && (
                       <button
                         type="button"
                         onClick={() => handleRevokeInvite(inv.code)}
-                        className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50"
                         title="Revogar convite"
                         aria-label="Revogar convite"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Revogar
                       </button>
                     )}
                   </div>

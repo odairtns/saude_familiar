@@ -199,6 +199,9 @@ export const medicationSchema = z.object({
   isActive: z.boolean().default(true),
   sideEffects: z.string().max(1000).default(""),
   notes: z.string().max(2000).default(""),
+  lastDoseTakenAt: z.string().optional(),
+  lastDoseRecordedBy: z.string().max(120).optional(),
+  lastDoseNotes: z.string().max(240).optional(),
   createdAt: z.string(),
   updatedAt: z.string()
 });
@@ -230,6 +233,8 @@ export const appointmentSchema = z.object({
   reason: z.string().min(2).max(200),
   conductSummary: z.string().max(2000).default(""),
   status: z.enum(["scheduled", "completed", "canceled"]).default("scheduled"),
+  recurrencePattern: z.enum(["none", "weekly", "biweekly", "monthly"]).optional(),
+  recurrenceGroupId: z.string().optional(),
   notes: z.string().max(2000).default(""),
   createdAt: z.string(),
   updatedAt: z.string()
@@ -297,13 +302,38 @@ export type HealthDocument = z.infer<typeof healthDocumentSchema>;
 export const auditLogSchema = z.object({
   id: z.string().min(1),
   userId: z.string().min(1),
-  action: z.enum(["create", "update", "delete", "export"]),
+  actorName: z.string().max(120).optional(),
+  actorEmail: z.string().max(200).optional(),
+  action: z.enum(["create", "update", "delete", "export", "move"]),
   entity: z.string().min(1),
   entityId: z.string().min(1),
+  summary: z.string().max(240).optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   createdAt: z.string()
 });
 export type AuditLog = z.infer<typeof auditLogSchema>;
+
+export interface DossierSectionSelection {
+  perinatal: boolean;
+  medications: boolean;
+  exams: boolean;
+  vaccines: boolean;
+  surgeries: boolean;
+  appointments: boolean;
+  professionals: boolean;
+  familyHistory: boolean;
+}
+
+export const DEFAULT_DOSSIER_SECTIONS: DossierSectionSelection = {
+  perinatal: true,
+  medications: true,
+  exams: true,
+  vaccines: true,
+  surgeries: true,
+  appointments: true,
+  professionals: true,
+  familyHistory: true
+};
 
 export interface ExtractedBiomarkerSuggestion {
   rawName: string;

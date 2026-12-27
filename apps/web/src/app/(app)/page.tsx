@@ -168,7 +168,17 @@ export default function DashboardPage() {
                   </span>
                 </div>
                 {activeMeds.length === 0 ? (
-                  <p className="mt-3 text-xs text-slate-500">Nenhuma medicação em uso atual.</p>
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Nenhuma medicação em uso atual.
+                    </p>
+                    <Link
+                      href="/medicacoes?novo=1"
+                      className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-300"
+                    >
+                      + Adicionar medicação
+                    </Link>
+                  </div>
                 ) : (
                   <ul className="mt-3 space-y-2">
                     {activeMeds.slice(0, 4).map((med) => (
@@ -240,16 +250,30 @@ export default function DashboardPage() {
                 <div className="flex items-center justify-between">
                   <h2 className="flex items-center gap-2 text-sm font-semibold">
                     <TrendingUp className="h-4 w-4 text-teal-600" />
-                    Biomarcadores Fora da Faixa
+                    Exames Alterados (Biomarcadores)
                   </h2>
-                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-950 dark:text-rose-200">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                      outOfRange.length > 0
+                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-200"
+                        : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                    }`}
+                  >
                     {outOfRange.length}
                   </span>
                 </div>
                 {outOfRange.length === 0 ? (
-                  <p className="mt-3 text-xs text-slate-500">
-                    Nenhum resultado recente fora da faixa de referência.
-                  </p>
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Nenhum resultado recente fora da faixa de referência.
+                    </p>
+                    <Link
+                      href="/exames?novo=1"
+                      className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-300"
+                    >
+                      + Cadastrar exame
+                    </Link>
+                  </div>
                 ) : (
                   <ul className="mt-3 space-y-2">
                     {outOfRange.map((res) => (
@@ -290,7 +314,17 @@ export default function DashboardPage() {
                 </Link>
               </div>
               {upcomingAppts.length === 0 ? (
-                <p className="mt-3 text-xs text-slate-500">Nenhuma consulta agendada.</p>
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Nenhuma consulta agendada.
+                  </p>
+                  <Link
+                    href="/consultas?novo=1"
+                    className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-300"
+                  >
+                    + Agendar consulta
+                  </Link>
+                </div>
               ) : (
                 <ul className="mt-3 space-y-2">
                   {upcomingAppts.map((appt) => (
