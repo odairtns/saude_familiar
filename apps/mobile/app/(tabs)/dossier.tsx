@@ -229,9 +229,34 @@ export default function DossierScreen() {
 
         {/* Seleção de blocos */}
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-          <Text style={[styles.section, { color: colors.primaryText, marginTop: 0 }]}>
-            BLOCOS NO RESUMO E PDF
-          </Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={[styles.section, { color: colors.primaryText, marginTop: 0 }]}>
+              BLOCOS NO RESUMO E PDF
+            </Text>
+            <Pressable
+              onPress={() => {
+                const allChecked = visibleSections.every(({ key }) => sections[key]);
+                const nextVal = !allChecked;
+                setSections((prev) => {
+                  const updated = { ...prev };
+                  for (const { key } of visibleSections) {
+                    updated[key] = nextVal;
+                  }
+                  return updated;
+                });
+              }}
+              style={[
+                styles.toggleChip,
+                { backgroundColor: colors.primarySoft, borderColor: colors.primary }
+              ]}
+            >
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primaryText }}>
+                {visibleSections.every(({ key }) => sections[key])
+                  ? "Desmarcar todos"
+                  : "Marcar todos"}
+              </Text>
+            </Pressable>
+          </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {visibleSections.map(({ key, label }) => {
               const checked = sections[key];

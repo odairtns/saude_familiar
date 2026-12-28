@@ -10,6 +10,7 @@ import {
   Link2,
   Plus,
   Shield,
+  Star,
   Trash2,
   UserPlus,
   Users
@@ -24,6 +25,8 @@ export default function FamiliaPage() {
     repository,
     families,
     activeFamily,
+    defaultFamilyId,
+    setDefaultFamily,
     profiles,
     selectFamily,
     refreshData,
@@ -219,24 +222,61 @@ export default function FamiliaPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {families.map((fam) => (
-            <button
-              key={fam.id}
-              type="button"
-              onClick={() => {
-                setFeedback(null);
-                setError(null);
-                selectFamily(fam.id);
-              }}
-              className={`rounded-xl border px-4 py-2 text-sm font-medium transition ${
-                fam.id === activeFamily.id
-                  ? "border-teal-600 bg-teal-600 text-white"
-                  : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              }`}
-            >
-              {fam.name}
-            </button>
-          ))}
+          {families.map((fam) => {
+            const isDefault = defaultFamilyId === fam.id;
+            const isActive = fam.id === activeFamily.id;
+            return (
+              <div
+                key={fam.id}
+                className={`inline-flex items-center gap-1 rounded-xl border p-1 transition ${
+                  isActive
+                    ? "border-teal-600 bg-teal-600 text-white"
+                    : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFeedback(null);
+                    setError(null);
+                    selectFamily(fam.id);
+                  }}
+                  className="px-3 py-1 text-sm font-medium"
+                >
+                  {fam.name}
+                </button>
+                {isDefault ? (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                      isActive
+                        ? "bg-white/20 text-white"
+                        : "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
+                    }`}
+                  >
+                    <Star className="h-3 w-3 fill-current" />
+                    Padrão
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await setDefaultFamily(fam.id);
+                      setFeedback(`"${fam.name}" definido como núcleo padrão ao abrir o aplicativo.`);
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition ${
+                      isActive
+                        ? "bg-white/15 text-white hover:bg-white/25"
+                        : "text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-700"
+                    }`}
+                    title="Definir como núcleo padrão de visualização"
+                  >
+                    <Star className="h-3 w-3" />
+                    Definir padrão
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <form onSubmit={handleCreateFamily} className="flex flex-col gap-2 sm:flex-row">

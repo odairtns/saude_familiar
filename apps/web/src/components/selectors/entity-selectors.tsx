@@ -33,6 +33,8 @@ export function ProfessionalSelect({
   const [customSpecialty, setCustomSpecialty] = useState("");
   const [registryType, setRegistryType] = useState<(typeof REGISTRY_TYPES)[number]>("CRM");
   const [registryNumber, setRegistryNumber] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeFamily) return;
@@ -46,29 +48,46 @@ export function ProfessionalSelect({
         ? THERAPY_SPECIALTIES
         : DENTAL_SPECIALTIES;
 
-  async function handleQuickCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!user || !activeFamily || !name.trim()) return;
-    const finalSpecialty =
-      specialty === "Outra" && customSpecialty.trim() ? customSpecialty.trim() : specialty;
-    const created = await repository.saveProfessional(
-      activeFamily.id,
-      {
-        category,
-        name: name.trim(),
-        specialty: finalSpecialty,
-        registryType,
-        registryNumber: registryNumber.trim() || undefined,
-        notes: ""
-      },
-      user.uid
-    );
-    setItems((prev) => [...prev, created]);
-    onChange({ id: created.id, name: created.name });
-    setModalOpen(false);
-    setName("");
-    setRegistryNumber("");
-    setCustomSpecialty("");
+  async function handleQuickCreate() {
+    if (!user || !activeFamily) return;
+    if (!name.trim()) {
+      setQuickError("Informe o nome do profissional.");
+      return;
+    }
+    if (specialty === "Outra" && !customSpecialty.trim()) {
+      setQuickError("Informe a especialidade.");
+      return;
+    }
+    setQuickError(null);
+    setSaving(true);
+    try {
+      const finalSpecialty =
+        specialty === "Outra" && customSpecialty.trim() ? customSpecialty.trim() : specialty;
+      const created = await repository.saveProfessional(
+        activeFamily.id,
+        {
+          category,
+          name: name.trim(),
+          specialty: finalSpecialty,
+          registryType,
+          registryNumber: registryNumber.trim() || undefined,
+          notes: ""
+        },
+        user.uid
+      );
+      setItems((prev) => [...prev, created]);
+      onChange({ id: created.id, name: created.name });
+      setModalOpen(false);
+      setName("");
+      setRegistryNumber("");
+      setCustomSpecialty("");
+    } catch (err) {
+      setQuickError(
+        err instanceof Error ? err.message : "Não foi possível salvar o profissional."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -77,7 +96,10 @@ export function ProfessionalSelect({
         <label className="text-xs font-medium">{label}</label>
         <button
           type="button"
-          onClick={() => setModalOpen(true)}
+          onClick={() => {
+            setQuickError(null);
+            setModalOpen(true);
+          }}
           className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
         >
           <Plus className="h-3 w-3" />
@@ -102,15 +124,27 @@ export function ProfessionalSelect({
       </select>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="card-surface w-full max-w-md space-y-4 p-5">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            role="dialog"
+            aria-label="Cadastro Rápido de Profissional"
+            className="card-surface w-full max-w-md space-y-4 p-5"
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Cadastro Rápido de Profissional</h3>
               <button type="button" onClick={() => setModalOpen(false)}>
                 <X className="h-4 w-4 text-slate-400" />
               </button>
             </div>
-            <form onSubmit={handleQuickCreate} className="space-y-3">
+            <div className="space-y-3">
+              {quickError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+                  {quickError}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={category}
@@ -149,7 +183,6 @@ export function ProfessionalSelect({
               {specialty === "Outra" && (
                 <input
                   type="text"
-                  required
                   value={customSpecialty}
                   onChange={(e) => setCustomSpecialty(e.target.value)}
                   placeholder="Informe a especialidade"
@@ -158,16 +191,24 @@ export function ProfessionalSelect({
               )}
               <input
                 type="text"
-                required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void handleQuickCreate();
+                  }
+                }}
                 placeholder="Nome do profissional (ex.: Dra. Mariana)"
                 className="input-field"
               />
               <div className="grid grid-cols-3 gap-2">
                 <select
                   value={registryType}
-                  onChange={(e) => setRegistryType(e.target.value as (typeof REGISTRY_TYPES)[number])}
+                  onChange={(e) =>
+                    setRegistryType(e.target.value as (typeof REGISTRY_TYPES)[number])
+                  }
                   className="input-field"
                 >
                   {REGISTRY_TYPES.map((rt) => (
@@ -185,14 +226,26 @@ export function ProfessionalSelect({
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="btn-secondary"
+                >
                   Cancelar
                 </button>
-                <button type="submit" className="btn-primary">
-                  Salvar e Selecionar
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleQuickCreate();
+                  }}
+                  className="btn-primary"
+                >
+                  {saving ? "Salvando..." : "Salvar e Selecionar"}
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
@@ -216,24 +269,45 @@ export function LabSelect({
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
   const [type, setType] = useState<Lab["type"]>("lab");
+  const [saving, setSaving] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeFamily) return;
     void repository.listLabs(activeFamily.id).then(setItems);
   }, [activeFamily, repository]);
 
-  async function handleQuickCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!user || !activeFamily || !name.trim()) return;
-    const created = await repository.saveLab(
-      activeFamily.id,
-      { name: name.trim(), type, notes: "" },
-      user.uid
-    );
-    setItems((prev) => [...prev, created]);
-    onChange({ id: created.id, name: created.name });
-    setModalOpen(false);
-    setName("");
+  async function handleQuickCreate() {
+    if (!user || !activeFamily) return;
+    if (!name.trim()) {
+      setQuickError("Informe o nome do laboratório ou clínica.");
+      return;
+    }
+    setQuickError(null);
+    setSaving(true);
+    try {
+      const created = await repository.saveLab(
+        activeFamily.id,
+        { name: name.trim(), type, notes: "" },
+        user.uid
+      );
+      setItems((prev) => {
+        const exists = prev.some((l) => l.id === created.id);
+        const next = exists
+          ? prev.map((l) => (l.id === created.id ? created : l))
+          : [...prev, created];
+        return next.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      });
+      onChange({ id: created.id, name: created.name });
+      setModalOpen(false);
+      setName("");
+    } catch (err) {
+      setQuickError(
+        err instanceof Error ? err.message : "Não foi possível salvar o laboratório."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -242,7 +316,10 @@ export function LabSelect({
         <label className="text-xs font-medium">{label}</label>
         <button
           type="button"
-          onClick={() => setModalOpen(true)}
+          onClick={() => {
+            setQuickError(null);
+            setModalOpen(true);
+          }}
           className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
         >
           <Plus className="h-3 w-3" />
@@ -266,21 +343,39 @@ export function LabSelect({
       </select>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="card-surface w-full max-w-sm space-y-4 p-5">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            role="dialog"
+            aria-label="Cadastro Rápido de Laboratório"
+            className="card-surface w-full max-w-sm space-y-4 p-5"
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold">Cadastro Rápido de Laboratório</h3>
               <button type="button" onClick={() => setModalOpen(false)}>
                 <X className="h-4 w-4 text-slate-400" />
               </button>
             </div>
-            <form onSubmit={handleQuickCreate} className="space-y-3">
+            <div className="space-y-3">
+              {quickError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+                  {quickError}
+                </div>
+              )}
               <input
                 type="text"
-                required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Nome (ex.: Fleury, Sabin, Hospital...)"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void handleQuickCreate();
+                  }
+                }}
+                placeholder="Nome (ex.: Delboni, Fleury, Sabin...)"
                 className="input-field"
               />
               <select
@@ -294,14 +389,26 @@ export function LabSelect({
                 <option value="clinic">Clínica</option>
               </select>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="btn-secondary"
+                >
                   Cancelar
                 </button>
-                <button type="submit" className="btn-primary">
-                  Salvar e Selecionar
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleQuickCreate();
+                  }}
+                  className="btn-primary"
+                >
+                  {saving ? "Salvando..." : "Salvar e Selecionar"}
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}

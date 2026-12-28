@@ -52,6 +52,8 @@ interface MobileAppContextValue {
   repository: HealthDataRepository;
   families: Family[];
   activeFamily: Family | null;
+  defaultFamilyId: string | null;
+  setDefaultFamily: (familyId: string) => Promise<void>;
   activeRole: FamilyRole | null;
   canEdit: boolean;
   profiles: HealthProfile[];
@@ -74,6 +76,7 @@ const THEME_STORAGE_KEY = "sf_mobile_theme";
 const DEMO_ACTIVE_KEY = "sf_mobile_demo_active";
 const DEMO_STORE_KEY = "sf_mobile_demo_store_v2";
 const OFFLINE_SNAPSHOT_KEY = "sf_mobile_offline_snapshot_v1";
+const DEFAULT_FAMILY_KEY = "sf_mobile_default_family";
 
 export function MobileAppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("light");
@@ -88,6 +91,7 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
 
   const [families, setFamilies] = useState<Family[]>([]);
   const [activeFamilyId, setActiveFamilyId] = useState<string | null>(null);
+  const [defaultFamilyId, setDefaultFamilyIdState] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<HealthProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const authFlowLockRef = useRef(false);
@@ -153,11 +157,24 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
           userFamilies = [created];
         }
         setFamilies(userFamilies);
+        const remoteDefaultId = await repo.getDefaultFamilyId(session.uid).catch(() => null);
+        const localDefaultId = await AsyncStorage.getItem(DEFAULT_FAMILY_KEY);
+        const resolvedDefault =
+          (remoteDefaultId && userFamilies.some((f) => f.id === remoteDefaultId)
+            ? remoteDefaultId
+            : null) ??
+          (localDefaultId && userFamilies.some((f) => f.id === localDefaultId)
+            ? localDefaultId
+            : null);
+        setDefaultFamilyIdState(resolvedDefault);
+
         const currentFamId = activeFamilyIdRef.current;
         const chosenFamilyId =
-          currentFamId && userFamilies.some((f) => f.id === currentFamId)
+          (currentFamId && userFamilies.some((f) => f.id === currentFamId)
             ? currentFamId
-            : userFamilies[0].id;
+            : null) ??
+          resolvedDefault ??
+          userFamilies[0].id;
         activeFamilyIdRef.current = chosenFamilyId;
         setActiveFamilyId(chosenFamilyId);
 
@@ -290,6 +307,7 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
       setActiveFamilyId(familyId);
       setProfiles([]);
       setActiveProfileId(null);
+      void AsyncStorage.setItem(DEFAULT_FAMILY_KEY, familyId);
       void repository.listProfiles(familyId).then((famProfiles) => {
         if (familySwitchSeqRef.current !== seq) return;
         setProfiles(famProfiles);
@@ -299,6 +317,17 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
       });
     },
     [repository]
+  );
+
+  const setDefaultFamily = useCallback(
+    async (familyId: string) => {
+      if (!user) return;
+      setDefaultFamilyIdState(familyId);
+      await AsyncStorage.setItem(DEFAULT_FAMILY_KEY, familyId);
+      await repository.setDefaultFamilyId(user.uid, familyId);
+      selectFamily(familyId);
+    },
+    [user, repository, selectFamily]
   );
 
   const selectProfile = useCallback((profileId: string) => {
@@ -479,6 +508,8 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
         repository,
         families,
         activeFamily,
+        defaultFamilyId,
+        setDefaultFamily,
         activeRole,
         canEdit,
         profiles,

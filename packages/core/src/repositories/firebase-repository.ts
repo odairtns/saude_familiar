@@ -135,6 +135,31 @@ export class FirebaseHealthRepository implements HealthDataRepository {
     return snap.docs.map((d) => d.data() as Family);
   }
 
+  async getDefaultFamilyId(uid: string): Promise<string | null> {
+    try {
+      const snap = await getDoc(doc(this.db, "users", uid));
+      if (!snap.exists()) return null;
+      const data = snap.data() as { defaultFamilyId?: string | null };
+      return typeof data.defaultFamilyId === "string" && data.defaultFamilyId
+        ? data.defaultFamilyId
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async setDefaultFamilyId(uid: string, familyId: string): Promise<void> {
+    await setDoc(
+      doc(this.db, "users", uid),
+      {
+        uid,
+        defaultFamilyId: familyId,
+        updatedAt: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  }
+
   async createFamily(input: CreateFamilyInput): Promise<Family> {
     const now = new Date().toISOString();
     const id = generateId("fam");
@@ -460,23 +485,66 @@ export class FirebaseHealthRepository implements HealthDataRepository {
   }
 
   async listLabs(familyId: string): Promise<Lab[]> {
-    const snap = await getDocs(this.subCol(familyId, "labs"));
-    return snap.docs.map((d) => d.data() as Lab);
+    const byName = new Map<string, Lab>();
+    try {
+      const globalSnap = await getDocs(collection(this.db, "globalLabs"));
+      for (const d of globalSnap.docs) {
+        const lab = { ...(d.data() as Lab), scope: "global" as const };
+        byName.set(lab.name.trim().toLowerCase(), lab);
+      }
+    } catch {
+      // Fallback silencioso caso regras de globalLabs ainda não tenham sido publicadas
+    }
+    try {
+      const legacySnap = await getDocs(this.subCol(familyId, "labs"));
+      for (const d of legacySnap.docs) {
+        const lab = { ...(d.data() as Lab), scope: "family" as const };
+        const key = lab.name.trim().toLowerCase();
+        if (!byName.has(key)) {
+          byName.set(key, lab);
+        }
+      }
+    } catch {
+      // Ignore if legacy subcollection is inaccessible
+    }
+    return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   }
 
   async saveLab(familyId: string, input: LabInput, actorUid: string): Promise<Lab> {
     const now = new Date().toISOString();
     const id = input.id || generateId("lab");
     const isUpdate = Boolean(input.id);
-    const record: Lab = { ...input, id, createdAt: now, updatedAt: now };
-    await setDoc(doc(this.subCol(familyId, "labs"), id), stripUndefined(record), { merge: true });
-    await this.writeAudit(familyId, actorUid, isUpdate ? "update" : "create", "lab", id);
+    const record: Lab = {
+      ...input,
+      id,
+      scope: "global",
+      createdBy: input.createdBy ?? actorUid,
+      createdAt: now,
+      updatedAt: now
+    };
+    try {
+      await setDoc(doc(this.db, "globalLabs", id), stripUndefined(record), { merge: true });
+    } catch {
+      // Fallback para subcoleção do núcleo caso regras de globalLabs ainda não estejam publicadas
+      await setDoc(doc(this.subCol(familyId, "labs"), id), stripUndefined({ ...record, scope: "family" }), {
+        merge: true
+      });
+    }
+    await this.writeAudit(
+      familyId,
+      actorUid,
+      isUpdate ? "update" : "create",
+      "lab",
+      id,
+      `${isUpdate ? "Atualizou" : "Cadastrou"} laboratório ${record.name}`
+    );
     return record;
   }
 
   async deleteLab(familyId: string, id: string, actorUid: string): Promise<void> {
-    await deleteDoc(doc(this.subCol(familyId, "labs"), id));
-    await this.writeAudit(familyId, actorUid, "delete", "lab", id);
+    await deleteDoc(doc(this.db, "globalLabs", id)).catch(() => undefined);
+    await deleteDoc(doc(this.subCol(familyId, "labs"), id)).catch(() => undefined);
+    await this.writeAudit(familyId, actorUid, "delete", "lab", id, "Removeu laboratório");
   }
 
   async listExams(familyId: string, profileId: string): Promise<Exam[]> {

@@ -40,6 +40,8 @@ interface AppContextValue {
   repository: HealthDataRepository;
   families: Family[];
   activeFamily: Family | null;
+  defaultFamilyId: string | null;
+  setDefaultFamily: (familyId: string) => Promise<void>;
   profiles: HealthProfile[];
   activeProfile: HealthProfile | null;
   selectFamily: (familyId: string) => void;
@@ -59,6 +61,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 const THEME_KEY = "saude_familiar_v2_theme";
 const DEMO_FLAG_KEY = "saude_familiar_v2_demo_active";
+const DEFAULT_FAMILY_KEY = "saude_familiar_v2_default_family";
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -70,6 +73,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [families, setFamilies] = useState<Family[]>([]);
   const [activeFamilyId, setActiveFamilyId] = useState<string | null>(null);
+  const [defaultFamilyId, setDefaultFamilyIdState] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<HealthProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const authFlowLockRef = useRef(false);
@@ -134,11 +138,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           userFamilies = [created];
         }
         setFamilies(userFamilies);
+        const remoteDefaultId = await repo.getDefaultFamilyId(session.uid).catch(() => null);
+        const localDefaultId =
+          typeof window !== "undefined" ? window.localStorage.getItem(DEFAULT_FAMILY_KEY) : null;
+        const resolvedDefault =
+          (remoteDefaultId && userFamilies.some((f) => f.id === remoteDefaultId)
+            ? remoteDefaultId
+            : null) ??
+          (localDefaultId && userFamilies.some((f) => f.id === localDefaultId)
+            ? localDefaultId
+            : null);
+        setDefaultFamilyIdState(resolvedDefault);
+
         const currentFamId = activeFamilyIdRef.current;
         const chosenFamilyId =
-          currentFamId && userFamilies.some((f) => f.id === currentFamId)
+          (currentFamId && userFamilies.some((f) => f.id === currentFamId)
             ? currentFamId
-            : userFamilies[0].id;
+            : null) ??
+          resolvedDefault ??
+          userFamilies[0].id;
         activeFamilyIdRef.current = chosenFamilyId;
         setActiveFamilyId(chosenFamilyId);
 
@@ -220,6 +238,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveFamilyId(familyId);
       setProfiles([]);
       setActiveProfileId(null);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(DEFAULT_FAMILY_KEY, familyId);
+      }
       void repository.listProfiles(familyId).then((famProfiles) => {
         if (familySwitchSeqRef.current !== seq) return;
         setProfiles(famProfiles);
@@ -229,6 +250,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
     },
     [repository]
+  );
+
+  const setDefaultFamily = useCallback(
+    async (familyId: string) => {
+      if (!user) return;
+      setDefaultFamilyIdState(familyId);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(DEFAULT_FAMILY_KEY, familyId);
+      }
+      await repository.setDefaultFamilyId(user.uid, familyId);
+      selectFamily(familyId);
+    },
+    [user, repository, selectFamily]
   );
 
   const selectProfile = useCallback((profileId: string) => {
@@ -414,6 +448,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         repository,
         families,
         activeFamily,
+        defaultFamilyId,
+        setDefaultFamily,
         profiles,
         activeProfile,
         selectFamily,

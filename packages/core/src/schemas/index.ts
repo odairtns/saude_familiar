@@ -20,6 +20,7 @@ export const userProfileSchema = z.object({
   email: z.string().email(),
   photoUrl: z.string().url().nullable().optional(),
   familyIds: z.array(z.string()).default([]),
+  defaultFamilyId: z.string().nullable().optional(),
   themePreference: z.enum(["light", "dark", "system"]).default("light"),
   createdAt: z.string(),
   updatedAt: z.string()
@@ -141,6 +142,8 @@ export const labSchema = z.object({
   phone: z.string().max(40).optional(),
   address: z.string().max(300).optional(),
   notes: z.string().max(1000).default(""),
+  scope: z.enum(["global", "family"]).optional(),
+  createdBy: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string()
 });
@@ -345,15 +348,18 @@ export interface ExtractedBiomarkerSuggestion {
   refMin: number | null;
   refMax: number | null;
   isOutOfRange: boolean;
+  measuredAt?: string | null;
   confidence: "high" | "medium" | "low";
 }
 
 export interface ExamExtractionResponse {
+  documentKind?: "laudo_evolutivo" | "laudo_completo" | "outro";
   examDate: string | null;
   suggestedTitle: string;
   suggestedCategory: "lab" | "imaging" | "clinical_report";
   suggestedExamTypeCode: string;
   suggestedLabName: string | null;
+  suggestedProfessionalName?: string | null;
   summary: string;
   warnings: string[];
   biomarkers: ExtractedBiomarkerSuggestion[];

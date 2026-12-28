@@ -32,6 +32,7 @@ export default function ExamesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [batchQueue, setBatchQueue] = useState<File[]>([]);
+  const [batchTotal, setBatchTotal] = useState(0);
   const [batchWarning, setBatchWarning] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -75,11 +76,15 @@ export default function ExamesPage() {
       setBatchWarning(
         `Limite de ${MAX_BATCH_UPLOAD_FILES} arquivos por lote. Os primeiros ${MAX_BATCH_UPLOAD_FILES} foram adicionados à fila sequencial.`
       );
-      setBatchQueue(selected.slice(0, MAX_BATCH_UPLOAD_FILES));
+      const sliced = selected.slice(0, MAX_BATCH_UPLOAD_FILES);
+      setBatchQueue(sliced);
+      setBatchTotal(sliced.length);
     } else {
       setBatchWarning(null);
       setBatchQueue(selected);
+      setBatchTotal(selected.length);
     }
+    setEditingExam(null);
     setModalOpen(true);
   }
 
@@ -327,9 +332,34 @@ export default function ExamesPage() {
       )}
 
       <ExamExtractionReviewModal
-        key={editingExam?.id ?? currentBatchFile?.name ?? (modalOpen ? "manual-open" : "closed")}
+        key={
+          editingExam?.id ??
+          (currentBatchFile
+            ? `batch-${batchTotal - batchQueue.length + 1}-${currentBatchFile.name}`
+            : modalOpen
+              ? "manual-open"
+              : "closed")
+        }
         open={modalOpen}
         initialFile={currentBatchFile}
+        batchInfo={
+          batchQueue.length > 0
+            ? {
+                current: Math.max(1, batchTotal - batchQueue.length + 1),
+                total: Math.max(batchTotal, batchQueue.length),
+                remainingNames: batchQueue.map((f) => f.name)
+              }
+            : undefined
+        }
+        onSkipBatchItem={() => {
+          if (batchQueue.length > 1) {
+            setBatchQueue((prev) => prev.slice(1));
+          } else {
+            setBatchQueue([]);
+            setBatchTotal(0);
+            setModalOpen(false);
+          }
+        }}
         editingExam={editingExam}
         editingResults={editingExam ? results.filter((r) => r.examId === editingExam.id) : undefined}
         onClose={() => {
@@ -341,8 +371,11 @@ export default function ExamesPage() {
           setEditingExam(null);
           if (batchQueue.length > 1) {
             setBatchQueue((prev) => prev.slice(1));
+            setModalOpen(true);
           } else {
             setBatchQueue([]);
+            setBatchTotal(0);
+            setModalOpen(false);
           }
         }}
       />

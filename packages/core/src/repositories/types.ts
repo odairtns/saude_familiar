@@ -101,6 +101,8 @@ export interface UploadDocumentInput {
 
 export interface HealthDataRepository {
   listUserFamilies(uid: string): Promise<Family[]>;
+  getDefaultFamilyId(uid: string): Promise<string | null>;
+  setDefaultFamilyId(uid: string, familyId: string): Promise<void>;
   createFamily(input: CreateFamilyInput): Promise<Family>;
   listInvites(familyId: string): Promise<FamilyInvite[]>;
   createInvite(

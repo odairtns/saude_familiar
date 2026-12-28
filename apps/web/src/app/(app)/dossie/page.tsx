@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertCircle, Download, FileHeart, Share2, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, Download, FileHeart, Share2, ShieldCheck, SlidersHorizontal, UserPlus } from "lucide-react";
 import {
   DEFAULT_DOSSIER_SECTIONS,
   NON_DIAGNOSTIC_DISCLAIMER,
@@ -104,7 +105,54 @@ export default function DossiePage() {
     };
   }, [activeFamily, activeProfile, repository]);
 
-  if (!activeFamily || !activeProfile) return null;
+  if (!activeFamily) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <FileHeart className="mx-auto h-10 w-10 text-teal-600" />
+        <h1 className="mt-3 text-xl font-bold text-slate-900">Nenhum núcleo familiar selecionado</h1>
+        <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+          Selecione ou crie um núcleo familiar para visualizar e exportar o dossiê clínico.
+        </p>
+        <div className="mt-5 flex justify-center">
+          <Link
+            href="/familia"
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700"
+          >
+            Gerenciar Núcleo Familiar
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeProfile) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <UserPlus className="mx-auto h-10 w-10 text-teal-600" />
+        <h1 className="mt-3 text-xl font-bold text-slate-900">
+          Nenhum perfil cadastrado em &ldquo;{activeFamily.name}&rdquo;
+        </h1>
+        <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+          Para gerar o dossiê clínico em PDF, adicione ao menos um perfil neste núcleo familiar ou alterne para outro núcleo no topo da tela.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/perfil"
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700"
+          >
+            <UserPlus className="h-4 w-4" />
+            Cadastrar Perfil
+          </Link>
+          <Link
+            href="/familia"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Trocar Núcleo Familiar
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const activeMeds = medications.filter((m) => m.isActive);
   const groupedFh = groupFamilyHistoryByKinship(familyHistory);
@@ -210,9 +258,30 @@ export default function DossiePage() {
 
       {/* Seleção de Blocos */}
       <section className="card-surface space-y-3 p-4">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-          <SlidersHorizontal className="h-4 w-4" />
-          Blocos incluídos na prévia e no PDF
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+            <SlidersHorizontal className="h-4 w-4" />
+            Blocos incluídos na prévia e no PDF
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const allChecked = visibleSectionLabels.every(({ key }) => sections[key]);
+              const nextVal = !allChecked;
+              setSections((prev) => {
+                const updated = { ...prev };
+                for (const { key } of visibleSectionLabels) {
+                  updated[key] = nextVal;
+                }
+                return updated;
+              });
+            }}
+            className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 transition hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/50 dark:text-teal-300"
+          >
+            {visibleSectionLabels.every(({ key }) => sections[key])
+              ? "Desmarcar todos"
+              : "Marcar todos"}
+          </button>
         </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {visibleSectionLabels.map(({ key, label }) => (

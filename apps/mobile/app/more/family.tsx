@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
-import { AlertTriangle, ArrowRightLeft, Plus, Share2, Shield } from "lucide-react-native";
+import { AlertTriangle, ArrowRightLeft, Plus, Share2, Shield, Star } from "lucide-react-native";
 import type { AssignableFamilyRole, FamilyInvite } from "@saude-familiar/core";
 import { acceptInviteViaApi } from "@/lib/api-client";
 import { useMobileApp } from "@/lib/mobile-context";
@@ -19,6 +19,8 @@ export default function FamilyScreen() {
     repository,
     families,
     activeFamily,
+    defaultFamilyId,
+    setDefaultFamily,
     profiles,
     selectFamily,
     refreshData,
@@ -61,30 +63,54 @@ export default function FamilyScreen() {
 
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
         <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>Seus Núcleos</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {families.map((fam) => (
-            <Pressable
-              key={fam.id}
-              onPress={() => selectFamily(fam.id)}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: fam.id === activeFamily.id ? colors.primary : colors.bg,
-                  borderColor: colors.cardBorder
-                }
-              ]}
-            >
-              <Text
+        <View style={{ gap: 8 }}>
+          {families.map((fam) => {
+            const isActive = fam.id === activeFamily.id;
+            const isDefault = defaultFamilyId === fam.id;
+            return (
+              <View
+                key={fam.id}
                 style={{
-                  color: fam.id === activeFamily.id ? "#FFFFFF" : colors.text,
-                  fontSize: 12,
-                  fontWeight: "600"
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  borderWidth: 1,
+                  borderRadius: 12,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  backgroundColor: isActive ? colors.primarySoft : colors.bg,
+                  borderColor: isActive ? colors.primary : colors.cardBorder
                 }}
               >
-                {fam.name}
-              </Text>
-            </Pressable>
-          ))}
+                <Pressable onPress={() => selectFamily(fam.id)} style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: "700" }}>
+                    {fam.name}
+                  </Text>
+                </Pressable>
+                {isDefault ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Star size={13} color={colors.primary} />
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primaryText }}>
+                      Padrão
+                    </Text>
+                  </View>
+                ) : (
+                  <Pressable
+                    onPress={async () => {
+                      await setDefaultFamily(fam.id);
+                      Alert.alert("Núcleo padrão", `"${fam.name}" abrirá por padrão.`);
+                    }}
+                    style={[styles.chip, { borderColor: colors.cardBorder, backgroundColor: colors.card }]}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: "600", color: colors.text }}>
+                      Definir padrão
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
         </View>
 
         <View style={{ flexDirection: "row", gap: 8 }}>

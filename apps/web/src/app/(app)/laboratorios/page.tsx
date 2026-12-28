@@ -92,9 +92,14 @@ export default function LaboratoriosPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Laboratórios e Clínicas</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Cadastre e padronize laboratórios, centros de imagem e hospitais para cruzar exames e faixas de referência.
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold">Laboratórios e Clínicas</h1>
+            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+              Catálogo Global
+            </span>
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Cadastro global compartilhado entre todos os seus núcleos familiares para padronizar exames e faixas de referência.
           </p>
         </div>
         <button type="button" onClick={handleSeedDefaultLabs} className="btn-secondary text-xs">

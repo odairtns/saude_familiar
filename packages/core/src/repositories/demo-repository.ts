@@ -49,6 +49,7 @@ function deepClone<T>(value: T): T {
 
 export class DemoHealthRepository implements HealthDataRepository {
   private state: DemoStoreState;
+  private defaultFamilyByUser: Record<string, string> = {};
   private onStateChange?: (state: DemoStoreState) => void;
 
   constructor(
@@ -144,6 +145,14 @@ export class DemoHealthRepository implements HealthDataRepository {
 
   async listUserFamilies(uid: string): Promise<Family[]> {
     return this.state.families.filter((f) => f.memberIds.includes(uid));
+  }
+
+  async getDefaultFamilyId(uid: string): Promise<string | null> {
+    return this.defaultFamilyByUser[uid] ?? null;
+  }
+
+  async setDefaultFamilyId(uid: string, familyId: string): Promise<void> {
+    this.defaultFamilyByUser[uid] = familyId;
   }
 
   async createFamily(input: CreateFamilyInput): Promise<Family> {
@@ -450,37 +459,61 @@ export class DemoHealthRepository implements HealthDataRepository {
     this.persist();
   }
 
-  async listLabs(familyId: string): Promise<Lab[]> {
-    return [...(this.state.labs[familyId] ?? [])];
+  async listLabs(_familyId: string): Promise<Lab[]> {
+    const byKey = new Map<string, Lab>();
+    for (const list of Object.values(this.state.labs)) {
+      for (const lab of list) {
+        const key = lab.name.trim().toLowerCase();
+        if (!byKey.has(key)) {
+          byKey.set(key, { ...lab, scope: lab.scope ?? "global" });
+        }
+      }
+    }
+    return Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   }
 
   async saveLab(familyId: string, input: LabInput, actorUid: string): Promise<Lab> {
     const now = new Date().toISOString();
-    if (!this.state.labs[familyId]) this.state.labs[familyId] = [];
-    const list = this.state.labs[familyId];
-    const idx = input.id ? list.findIndex((l) => l.id === input.id) : -1;
-    if (idx >= 0) {
-      const updated: Lab = { ...list[idx], ...input, id: list[idx].id, updatedAt: now };
-      list[idx] = updated;
-      this.pushAudit(familyId, actorUid, "update", "lab", updated.id);
-      this.persist();
-      return updated;
+    const globalKey = "__global__";
+    if (!this.state.labs[globalKey]) this.state.labs[globalKey] = [];
+    // Update existing in any bucket if editing by id
+    if (input.id) {
+      for (const list of Object.values(this.state.labs)) {
+        const idx = list.findIndex((l) => l.id === input.id);
+        if (idx >= 0) {
+          const updated: Lab = {
+            ...list[idx],
+            ...input,
+            id: list[idx].id,
+            scope: "global",
+            updatedAt: now
+          };
+          list[idx] = updated;
+          this.pushAudit(familyId, actorUid, "update", "lab", updated.id, `Atualizou laboratório ${updated.name}`);
+          this.persist();
+          return updated;
+        }
+      }
     }
     const created: Lab = {
       ...input,
       id: input.id || generateId("lab"),
+      scope: "global",
+      createdBy: actorUid,
       createdAt: now,
       updatedAt: now
     };
-    list.push(created);
-    this.pushAudit(familyId, actorUid, "create", "lab", created.id);
+    this.state.labs[globalKey].push(created);
+    this.pushAudit(familyId, actorUid, "create", "lab", created.id, `Cadastrou laboratório ${created.name}`);
     this.persist();
     return created;
   }
 
   async deleteLab(familyId: string, id: string, actorUid: string): Promise<void> {
-    this.state.labs[familyId] = (this.state.labs[familyId] ?? []).filter((l) => l.id !== id);
-    this.pushAudit(familyId, actorUid, "delete", "lab", id);
+    for (const key of Object.keys(this.state.labs)) {
+      this.state.labs[key] = (this.state.labs[key] ?? []).filter((l) => l.id !== id);
+    }
+    this.pushAudit(familyId, actorUid, "delete", "lab", id, "Removeu laboratório");
     this.persist();
   }
 
