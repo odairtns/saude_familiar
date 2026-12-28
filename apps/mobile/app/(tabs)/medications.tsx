@@ -10,8 +10,17 @@ import {
   View
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { AlertCircle, CheckCircle2, Pencil, Plus, Trash2, X } from "lucide-react-native";
-import { formatDatePtBr, type Medication } from "@saude-familiar/core";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Pencil,
+  Plus,
+  Trash2,
+  X
+} from "lucide-react-native";
+import { formatDatePtBr, formatDateTimePtBr, type Medication } from "@saude-familiar/core";
 import { MobileProfessionalSelect } from "@/components/EntitySelectors";
 import { HeaderBar } from "@/components/HeaderBar";
 import { MobileDatePickerField } from "@/components/MobileDatePickerField";
@@ -135,7 +144,16 @@ export default function MedicationsScreen() {
         }
       >
         <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: colors.text }]}>Medicações</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+            <Text style={[styles.title, { color: colors.text }]}>Medicações</Text>
+            {activeProfile && (
+              <View style={{ backgroundColor: colors.primarySoft, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primaryText }}>
+                  Para: {activeProfile.name}
+                </Text>
+              </View>
+            )}
+          </View>
           {canEdit && (
             <Pressable
               onPress={() => {
@@ -153,6 +171,15 @@ export default function MedicationsScreen() {
             </Pressable>
           )}
         </View>
+
+        {activeProfile && activeProfile.allergies.length > 0 && (
+          <View style={[styles.reactionBox, { backgroundColor: colors.dangerSoft }]}>
+            <AlertTriangle size={15} color={colors.danger} />
+            <Text style={{ flex: 1, fontSize: 12, fontWeight: "700", color: colors.danger }}>
+              Alergias de {activeProfile.name}: {activeProfile.allergies.join(", ")}
+            </Text>
+          </View>
+        )}
 
         {showForm && (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
@@ -176,7 +203,11 @@ export default function MedicationsScreen() {
               <TextInput
                 value={name}
                 onChangeText={setName}
-                placeholder="Ex.: Levotiroxina Sódica"
+                placeholder={
+                  activeProfile?.profileType === "child"
+                    ? "Ex.: Dipirona Gotas / Amoxicilina"
+                    : "Ex.: Levotiroxina Sódica / Losartana"
+                }
                 placeholderTextColor={colors.textMuted}
                 style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.text }]}
               />
@@ -188,7 +219,7 @@ export default function MedicationsScreen() {
                 <TextInput
                   value={dosage}
                   onChangeText={setDosage}
-                  placeholder="Ex.: 25 mcg"
+                  placeholder={activeProfile?.profileType === "child" ? "Ex.: 10 gotas" : "Ex.: 25 mcg"}
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.text }]}
                 />
@@ -198,7 +229,7 @@ export default function MedicationsScreen() {
                 <TextInput
                   value={frequency}
                   onChangeText={setFrequency}
-                  placeholder="Ex.: 1x ao dia"
+                  placeholder={activeProfile?.profileType === "child" ? "Ex.: 6/6h se febre" : "Ex.: 1x ao dia"}
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.text }]}
                 />
@@ -314,6 +345,15 @@ export default function MedicationsScreen() {
                     {med.professionalName ? `Prescritor: ${med.professionalName}` : ""}
                   </Text>
                 ) : null}
+                {med.lastDoseTakenAt ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
+                    <Clock size={12} color={colors.primary} />
+                    <Text style={{ fontSize: 11, fontWeight: "600", color: colors.primaryText }}>
+                      Última dose: {formatDateTimePtBr(med.lastDoseTakenAt)} por{" "}
+                      {med.lastDoseRecordedBy || "Responsável"}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
               {canEdit && (
                 <View style={{ flexDirection: "row", gap: 6 }}>
@@ -347,6 +387,27 @@ export default function MedicationsScreen() {
                 </View>
               )}
             </View>
+
+            {canEdit && med.isActive && (
+              <Pressable
+                onPress={async () => {
+                  if (!user || !activeFamily) return;
+                  await repository.recordMedicationDose(
+                    activeFamily.id,
+                    med.id,
+                    user.uid,
+                    user.displayName
+                  );
+                  await loadAll();
+                }}
+                style={[styles.primaryBtn, { backgroundColor: colors.primary, alignSelf: "flex-start" }]}
+              >
+                <Clock size={14} color="#FFFFFF" />
+                <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>
+                  Registrar dose tomada
+                </Text>
+              </Pressable>
+            )}
 
             {med.sideEffects ? (
               <View style={[styles.reactionBox, { backgroundColor: colors.warningSoft }]}>

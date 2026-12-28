@@ -17,15 +17,15 @@ import { HeaderBar } from "@/components/HeaderBar";
 import { useMobileApp } from "@/lib/mobile-context";
 
 const MORE_ITEMS = [
-  { title: "Consultas", subtitle: "Agenda, anotações e Google Calendar", icon: Calendar, path: "/more/appointments" },
   { title: "Carteira de Vacinação", subtitle: "Pendentes, aplicadas e foto da carteirinha", icon: Syringe, path: "/more/vaccines" },
+  { title: "Consultas e Terapias", subtitle: "Agenda, recorrência e Google Calendar", icon: Calendar, path: "/more/appointments" },
+  { title: "Perfis de Saúde (Pessoas)", subtitle: "Cadastrar ou editar seus dados e familiares", icon: UserRound, path: "/more/profile" },
   { title: "Especialistas", subtitle: "Médicos, terapeutas e odontologia", icon: Stethoscope, path: "/more/specialists" },
   { title: "Cirurgias e Internações", subtitle: "Eventos críticos e resumos de alta", icon: Activity, path: "/more/surgeries" },
-  { title: "Ficha do Perfil", subtitle: "Dados base e histórico gestacional/perinatal", icon: UserRound, path: "/more/profile" },
   { title: "Histórico Familiar", subtitle: "Antecedentes por parentesco e cópia", icon: UsersRound, path: "/more/family-history" },
   { title: "Laboratórios e Clínicas", subtitle: "Padronização para cruzamento de exames", icon: Building2, path: "/more/labs" },
-  { title: "Núcleo Familiar", subtitle: "Membros, permissões e convites", icon: Users, path: "/more/family" },
-  { title: "Privacidade e LGPD", subtitle: "Exportar JSON, auditoria e exclusão", icon: Shield, path: "/more/privacy" }
+  { title: "Compartilhamento e Núcleos", subtitle: "Membros, permissões, convites e mover perfil", icon: Users, path: "/more/family" },
+  { title: "Privacidade e LGPD", subtitle: "Backup JSON, trilha de auditoria e exclusão", icon: Shield, path: "/more/privacy" }
 ] as const;
 
 export default function MoreScreen() {

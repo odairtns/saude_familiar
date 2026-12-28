@@ -9,7 +9,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  Baby,
   CheckCircle2,
   CloudOff,
   LogOut,
@@ -17,11 +16,19 @@ import {
   RefreshCw,
   Sparkles,
   Sun,
-  User,
   X
 } from "lucide-react-native";
 import { useMobileApp } from "@/lib/mobile-context";
 import { formatLastSyncedLabel, getSyncStatusLabel } from "@/lib/sync-store";
+
+const AVATAR_COLORS = ["#0d9488", "#4f46e5", "#d97706", "#e11d48", "#059669", "#7c3aed"];
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export function HeaderBar() {
   const insets = useSafeAreaInsets();
@@ -56,6 +63,14 @@ export function HeaderBar() {
 
   const BadgeIcon = badgeStyle.Icon;
 
+  const headerTitle =
+    profiles.length === 1 &&
+    profiles[0].profileType === "adult" &&
+    profiles[0].relationship === "Titular (Eu)" &&
+    Object.keys(activeFamily?.members ?? {}).length <= 1
+      ? `Meu Histórico — ${profiles[0].name.split(" ")[0]}`
+      : activeFamily?.name || "Saúde Familiar";
+
   return (
     <View
       style={[
@@ -70,7 +85,7 @@ export function HeaderBar() {
       <View style={styles.topRow}>
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Text style={[styles.familyLabel, { color: colors.primaryText }]} numberOfLines={1}>
-            {activeFamily?.name || "Saúde Familiar"}
+            {headerTitle}
           </Text>
           {activeRole === "viewer" && (
             <View style={[styles.syncBadge, { backgroundColor: colors.warningSoft }]}>
@@ -94,21 +109,25 @@ export function HeaderBar() {
           <Pressable
             onPress={toggleTheme}
             style={[styles.iconBtn, { borderColor: colors.cardBorder }]}
-            accessibilityLabel="Alternar tema"
+            accessibilityLabel={theme === "light" ? "Mudar para tema escuro" : "Mudar para tema claro"}
           >
             {theme === "light" ? (
-              <Moon size={16} color={colors.textMuted} />
+              <Moon size={14} color={colors.textMuted} />
             ) : (
-              <Sun size={16} color={colors.textMuted} />
+              <Sun size={14} color={colors.textMuted} />
             )}
+            <Text style={{ fontSize: 11, fontWeight: "600", color: colors.text }}>
+              {theme === "light" ? "Escuro" : "Claro"}
+            </Text>
           </Pressable>
 
           <Pressable
             onPress={() => void logout()}
             style={[styles.iconBtn, { borderColor: colors.cardBorder }]}
-            accessibilityLabel="Sair"
+            accessibilityLabel="Sair da conta"
           >
-            <LogOut size={16} color={colors.textMuted} />
+            <LogOut size={14} color={colors.textMuted} />
+            <Text style={{ fontSize: 11, fontWeight: "600", color: colors.text }}>Sair</Text>
           </Pressable>
         </View>
       </View>
@@ -118,8 +137,9 @@ export function HeaderBar() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.profilesRow}
       >
-        {profiles.map((profile) => {
+        {profiles.map((profile, idx) => {
           const selected = profile.id === activeProfile?.id;
+          const avatarBg = selected ? "rgba(255,255,255,0.22)" : AVATAR_COLORS[idx % AVATAR_COLORS.length];
           return (
             <Pressable
               key={profile.id}
@@ -132,11 +152,9 @@ export function HeaderBar() {
                 }
               ]}
             >
-              {profile.profileType === "child" ? (
-                <Baby size={14} color={selected ? "#FFFFFF" : colors.textMuted} />
-              ) : (
-                <User size={14} color={selected ? "#FFFFFF" : colors.textMuted} />
-              )}
+              <View style={[styles.avatarDot, { backgroundColor: avatarBg }]}>
+                <Text style={styles.avatarText}>{getInitials(profile.name)}</Text>
+              </View>
               <Text
                 style={{
                   fontSize: 12,
@@ -227,7 +245,23 @@ const styles = StyleSheet.create({
     borderRadius: 999
   },
   syncBadgeText: { fontSize: 11, fontWeight: "700" },
-  iconBtn: { borderWidth: 1, borderRadius: 10, padding: 6 },
+  iconBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 5
+  },
+  avatarDot: {
+    width: 20,
+    height: 20,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  avatarText: { fontSize: 9, fontWeight: "800", color: "#FFFFFF" },
   profilesRow: { gap: 8, paddingVertical: 2 },
   profileChip: {
     flexDirection: "row",

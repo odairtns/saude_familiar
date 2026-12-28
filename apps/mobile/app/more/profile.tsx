@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Plus, Save } from "lucide-react-native";
+import { useLocalSearchParams } from "expo-router";
+import { ChevronDown, ChevronUp, Plus, Save } from "lucide-react-native";
 import {
   BIRTH_TYPES,
   BLOOD_TYPES,
@@ -16,23 +17,33 @@ import { useMobileApp } from "@/lib/mobile-context";
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, colors, repository, activeFamily, activeProfile, canEdit, selectProfile, refreshData } =
+  const params = useLocalSearchParams<{ preset?: string }>();
+  const { user, colors, repository, activeFamily, profiles, activeProfile, canEdit, selectProfile, refreshData } =
     useMobileApp();
 
   const [editingId, setEditingId] = useState<string | undefined>(activeProfile?.id);
-  const [profileType, setProfileType] = useState<"child" | "adult">(
-    activeProfile?.profileType ?? "child"
+  const [selectedPreset, setSelectedPreset] = useState<"self" | "adult_dependent" | "child">(
+    params.preset === "dependent" ? "adult_dependent" : "self"
   );
-  const [name, setName] = useState(activeProfile?.name ?? "");
+  const [profileType, setProfileType] = useState<"child" | "adult">(
+    activeProfile?.profileType ?? "adult"
+  );
+  const [name, setName] = useState(
+    activeProfile?.name ??
+      (params.preset !== "dependent" && user?.displayName && !user.isDemo ? user.displayName : "")
+  );
   const [birthDate, setBirthDate] = useState(activeProfile?.birthDate ?? "");
-  const [relationship, setRelationship] = useState<string>(activeProfile?.relationship ?? "Filho(a)");
-  const [sex, setSex] = useState<string>(activeProfile?.sex ?? "Feminino");
+  const [relationship, setRelationship] = useState<string>(
+    activeProfile?.relationship ?? (params.preset === "dependent" ? "Pai" : "Titular (Eu)")
+  );
+  const [sex, setSex] = useState<string>(activeProfile?.sex ?? "");
   const [bloodType, setBloodType] = useState<BloodType>(activeProfile?.bloodType ?? "Não informado");
   const [allergies, setAllergies] = useState(activeProfile?.allergies.join(", ") ?? "");
   const [conditions, setConditions] = useState(activeProfile?.chronicConditions.join(", ") ?? "");
   const [showPerinatal, setShowPerinatal] = useState(
-    activeProfile ? activeProfile.showPerinatalInSummary && activeProfile.profileType === "child" : true
+    activeProfile ? activeProfile.showPerinatalInSummary && activeProfile.profileType === "child" : false
   );
+  const [expandPerinatal, setExpandPerinatal] = useState(false);
   const [gestationWeeks, setGestationWeeks] = useState(
     activeProfile?.perinatalHistory?.gestation?.gestationWeeks
       ? String(activeProfile.perinatalHistory.gestation.gestationWeeks)
@@ -110,17 +121,50 @@ export default function ProfileScreen() {
     setNeonatalNotes(activeProfile.perinatalHistory?.birth?.nicuNotes ?? "");
   }, [activeProfile]);
 
+  function applyQuickPreset(preset: "self" | "adult_dependent" | "child") {
+    setSelectedPreset(preset);
+    const ownerName = user?.displayName?.trim() || "";
+    if (preset === "self") {
+      setProfileType("adult");
+      setRelationship("Titular (Eu)");
+      if (!name.trim() && ownerName && !user?.isDemo) {
+        setName(ownerName);
+      }
+      setShowPerinatal(false);
+      setExpandPerinatal(false);
+    } else if (preset === "adult_dependent") {
+      setProfileType("adult");
+      setRelationship("Pai");
+      if (ownerName && name.trim() === ownerName) setName("");
+      setSex("");
+      setShowPerinatal(false);
+      setExpandPerinatal(false);
+    } else {
+      setProfileType("child");
+      setRelationship("Filho(a)");
+      if (ownerName && name.trim() === ownerName) setName("");
+      setSex("");
+      setShowPerinatal(true);
+      setExpandPerinatal(false);
+    }
+  }
+
   function startNew() {
+    const initialPreset = profiles.length === 0 ? "self" : "adult_dependent";
     setEditingId(undefined);
-    setProfileType("child");
-    setName("");
+    setSelectedPreset(initialPreset);
+    setProfileType("adult");
+    setName(
+      initialPreset === "self" && user?.displayName && !user.isDemo ? user.displayName : ""
+    );
     setBirthDate("");
-    setRelationship("Filho(a)");
-    setSex("Feminino");
+    setRelationship(initialPreset === "self" ? "Titular (Eu)" : "Pai");
+    setSex("");
     setBloodType("Não informado");
     setAllergies("");
     setConditions("");
-    setShowPerinatal(true);
+    setShowPerinatal(false);
+    setExpandPerinatal(false);
     setGestationWeeks("");
     setGestationComplications("");
     setBirthType(undefined);
@@ -133,8 +177,8 @@ export default function ProfileScreen() {
 
   async function handleSave() {
     if (!canEdit) return;
-    if (!user || !activeFamily || !name.trim() || !birthDate.trim()) {
-      Alert.alert("Campos obrigatórios", "Informe o nome completo e a data de nascimento.");
+    if (!user || !activeFamily || !name.trim() || !birthDate.trim() || !sex.trim()) {
+      Alert.alert("Campos obrigatórios", "Informe nome completo, data de nascimento e sexo.");
       return;
     }
     const hasPerinatalData = Boolean(
@@ -209,28 +253,70 @@ export default function ProfileScreen() {
       </Pressable>
 
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-        <Text style={[styles.label, { color: colors.textMuted }]}>Tipo de Perfil</Text>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {(
-            [
-              ["child", "Criança"],
-              ["adult", "Adulto"]
-            ] as const
-          ).map(([val, lbl]) => (
-            <Pressable
-              key={val}
-              onPress={() => setProfileType(val)}
-              style={[
-                styles.chip,
-                { backgroundColor: profileType === val ? colors.primary : colors.bg, borderColor: colors.cardBorder }
-              ]}
-            >
-              <Text style={{ color: profileType === val ? "#FFFFFF" : colors.text, fontSize: 12 }}>
-                {lbl}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        {!editingId ? (
+          <>
+            <Text style={[styles.label, { color: colors.textMuted }]}>Quem você está cadastrando?</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {(
+                [
+                  ["self", "Meu perfil (Adulto)"],
+                  ["adult_dependent", "Familiar Adulto / Idoso"],
+                  ["child", "Criança / Adolescente"]
+                ] as const
+              ).map(([val, lbl]) => (
+                <Pressable
+                  key={val}
+                  onPress={() => applyQuickPreset(val)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: selectedPreset === val ? colors.primary : colors.bg,
+                      borderColor: selectedPreset === val ? colors.primary : colors.cardBorder
+                    }
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: selectedPreset === val ? "#FFFFFF" : colors.text,
+                      fontSize: 12,
+                      fontWeight: "600"
+                    }}
+                  >
+                    {lbl}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={[styles.label, { color: colors.textMuted }]}>Tipo de Perfil</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {(
+                [
+                  ["child", "Criança"],
+                  ["adult", "Adulto"]
+                ] as const
+              ).map(([val, lbl]) => (
+                <Pressable
+                  key={val}
+                  onPress={() => setProfileType(val)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: profileType === val ? colors.primary : colors.bg,
+                      borderColor: colors.cardBorder
+                    }
+                  ]}
+                >
+                  <Text style={{ color: profileType === val ? "#FFFFFF" : colors.text, fontSize: 12 }}>
+                    {lbl}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
 
         <View style={{ gap: 4 }}>
           <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>Nome completo *</Text>
@@ -326,27 +412,41 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>
-              {showPerinatal
-                ? "Dados Gestacionais e Perinatais"
-                : "Dados Gestacionais e Perinatais (oculto / opcional)"}
-            </Text>
-            <Text style={{ fontSize: 11, color: colors.textMuted }}>
-              Ative para preencher ou exibir no Dossiê PDF
-            </Text>
+      {(profileType === "child" || Boolean(gestationWeeks || birthWeight)) && (
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>
+                Dados Gestacionais e Perinatais
+              </Text>
+              <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                Incluir no Dossiê PDF (opcional)
+              </Text>
+            </View>
+            <Switch value={showPerinatal} onValueChange={setShowPerinatal} />
           </View>
-          <Switch value={showPerinatal} onValueChange={setShowPerinatal} />
-        </View>
-        {suggestArchive && (
-          <Text style={{ fontSize: 11, color: colors.warning }}>
-            Este perfil já tem 12+ anos. Você pode desativar o interruptor acima para arquivar os dados
-            perinatais do Dossiê PDF sem apagá-los.
-          </Text>
-        )}
-        {showPerinatal && (
+          {suggestArchive && (
+            <Text style={{ fontSize: 11, color: colors.warning }}>
+              Este perfil já tem 12+ anos. Você pode desativar o interruptor acima para arquivar os dados
+              perinatais do Dossiê PDF sem apagá-los.
+            </Text>
+          )}
+          <Pressable
+            onPress={() => setExpandPerinatal((v) => !v)}
+            style={[styles.outlineBtn, { borderColor: colors.cardBorder }]}
+          >
+            {expandPerinatal ? (
+              <ChevronUp size={15} color={colors.primary} />
+            ) : (
+              <ChevronDown size={15} color={colors.primary} />
+            )}
+            <Text style={{ color: colors.primaryText, fontSize: 12, fontWeight: "700" }}>
+              {expandPerinatal
+                ? "Recolher dados de gestação e nascimento"
+                : "Preencher ou ver dados de gestação e nascimento (opcional)"}
+            </Text>
+          </Pressable>
+          {expandPerinatal && (
           <View style={{ gap: 10 }}>
             <Text style={[styles.label, { color: colors.primaryText }]}>Bloco 1 — Gestação</Text>
             <View style={{ gap: 4 }}>
@@ -466,7 +566,8 @@ export default function ProfileScreen() {
             </View>
           </View>
         )}
-      </View>
+        </View>
+      )}
 
       {canEdit && (
         <Pressable onPress={handleSave} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>

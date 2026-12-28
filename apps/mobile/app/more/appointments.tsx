@@ -5,8 +5,13 @@ import * as Linking from "expo-linking";
 import * as Sharing from "expo-sharing";
 import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarPlus, Download, Pencil, Plus, Trash2, X } from "lucide-react-native";
-import { formatDatePtBr, type Appointment } from "@saude-familiar/core";
+import { CalendarPlus, Download, Pencil, Plus, Repeat, Trash2, X } from "lucide-react-native";
+import {
+  formatDatePtBr,
+  generateId,
+  generateRecurringAppointmentDates,
+  type Appointment
+} from "@saude-familiar/core";
 import { MobileProfessionalSelect } from "@/components/EntitySelectors";
 import { MobileDatePickerField } from "@/components/MobileDatePickerField";
 import { useMobileApp } from "@/lib/mobile-context";
@@ -85,6 +90,10 @@ export default function AppointmentsScreen() {
   const [reason, setReason] = useState("");
   const [conductSummary, setConductSummary] = useState("");
   const [status, setStatus] = useState<Appointment["status"]>("scheduled");
+  const [recurrencePattern, setRecurrencePattern] = useState<
+    "none" | "weekly" | "biweekly" | "monthly"
+  >("none");
+  const [recurrenceCount, setRecurrenceCount] = useState("4");
 
   const loadAll = useCallback(async () => {
     if (!activeFamily || !activeProfile) return;
@@ -108,6 +117,8 @@ export default function AppointmentsScreen() {
     setReason("");
     setConductSummary("");
     setStatus("scheduled");
+    setRecurrencePattern("none");
+    setRecurrenceCount("4");
   }
 
   function startEdit(a: Appointment) {
@@ -119,27 +130,55 @@ export default function AppointmentsScreen() {
     setReason(a.reason);
     setConductSummary(a.conductSummary || "");
     setStatus(a.status);
+    setRecurrencePattern(a.recurrencePattern ?? "none");
+    setRecurrenceCount("1");
     setShowForm(true);
   }
 
   async function handleSave() {
     if (!user || !activeFamily || !activeProfile || !reason.trim()) return;
-    await repository.saveAppointment(
-      activeFamily.id,
-      {
-        id: editingId,
-        profileId: activeProfile.id,
-        professionalId,
-        professionalName,
-        startsAt,
-        location: location.trim(),
-        reason: reason.trim(),
-        conductSummary: conductSummary.trim(),
-        status,
-        notes: ""
-      },
-      user.uid
-    );
+    const countNum = Math.max(2, Math.min(24, Number(recurrenceCount) || 2));
+    if (!editingId && recurrencePattern !== "none") {
+      const groupId = generateId("rec");
+      const dates = generateRecurringAppointmentDates(startsAt, recurrencePattern, countNum);
+      for (const dt of dates) {
+        await repository.saveAppointment(
+          activeFamily.id,
+          {
+            profileId: activeProfile.id,
+            professionalId,
+            professionalName,
+            startsAt: dt,
+            location: location.trim(),
+            reason: reason.trim(),
+            conductSummary: conductSummary.trim(),
+            status,
+            recurrencePattern,
+            recurrenceGroupId: groupId,
+            notes: ""
+          },
+          user.uid
+        );
+      }
+    } else {
+      await repository.saveAppointment(
+        activeFamily.id,
+        {
+          id: editingId,
+          profileId: activeProfile.id,
+          professionalId,
+          professionalName,
+          startsAt,
+          location: location.trim(),
+          reason: reason.trim(),
+          conductSummary: conductSummary.trim(),
+          status,
+          recurrencePattern,
+          notes: ""
+        },
+        user.uid
+      );
+    }
     resetForm();
     setShowForm(false);
     await loadAll();
@@ -236,6 +275,59 @@ export default function AppointmentsScreen() {
               ))}
             </View>
           </View>
+
+          {!editingId && (
+            <View style={{ gap: 6 }}>
+              <Text style={[styles.label, { color: colors.textMuted }]}>
+                Repetição / Terapias recorrentes (opcional)
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {(
+                  [
+                    ["none", "Única"],
+                    ["weekly", "Semanal"],
+                    ["biweekly", "Quinzenal"],
+                    ["monthly", "Mensal"]
+                  ] as const
+                ).map(([val, lbl]) => (
+                  <Pressable
+                    key={val}
+                    onPress={() => setRecurrencePattern(val)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: recurrencePattern === val ? colors.primary : colors.bg,
+                        borderColor: colors.cardBorder
+                      }
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: recurrencePattern === val ? "#FFFFFF" : colors.text,
+                        fontSize: 12,
+                        fontWeight: "600"
+                      }}
+                    >
+                      {lbl}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {recurrencePattern !== "none" && (
+                <TextInput
+                  value={recurrenceCount}
+                  onChangeText={setRecurrenceCount}
+                  keyboardType="numeric"
+                  placeholder="Quantidade de sessões (2 a 24)"
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, color: colors.text }
+                  ]}
+                />
+              )}
+            </View>
+          )}
 
           <MobileProfessionalSelect
             label="Médico / Especialista"

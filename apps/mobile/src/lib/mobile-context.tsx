@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
 import {
@@ -15,6 +15,7 @@ import {
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -62,6 +63,8 @@ interface MobileAppContextValue {
   enterDemoMode: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
+  deleteAccount: (confirmation: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -87,6 +90,13 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
   const [activeFamilyId, setActiveFamilyId] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<HealthProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const authFlowLockRef = useRef(false);
+  const activeFamilyIdRef = useRef<string | null>(null);
+  const activeProfileIdRef = useRef<string | null>(null);
+  const familySwitchSeqRef = useRef(0);
+
+  activeFamilyIdRef.current = activeFamilyId;
+  activeProfileIdRef.current = activeProfileId;
 
   const demoRepo = useMemo(
     () =>
@@ -143,18 +153,22 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
           userFamilies = [created];
         }
         setFamilies(userFamilies);
+        const currentFamId = activeFamilyIdRef.current;
         const chosenFamilyId =
-          activeFamilyId && userFamilies.some((f) => f.id === activeFamilyId)
-            ? activeFamilyId
+          currentFamId && userFamilies.some((f) => f.id === currentFamId)
+            ? currentFamId
             : userFamilies[0].id;
+        activeFamilyIdRef.current = chosenFamilyId;
         setActiveFamilyId(chosenFamilyId);
 
         const famProfiles = await repo.listProfiles(chosenFamilyId);
         setProfiles(famProfiles);
+        const currentProfId = activeProfileIdRef.current;
         const chosenProfileId =
-          activeProfileId && famProfiles.some((p) => p.id === activeProfileId)
-            ? activeProfileId
+          currentProfId && famProfiles.some((p) => p.id === currentProfId)
+            ? currentProfId
             : (famProfiles[0]?.id ?? null);
+        activeProfileIdRef.current = chosenProfileId;
         setActiveProfileId(chosenProfileId);
         const nowIso = new Date().toISOString();
         setLastSyncedAt(nowIso);
@@ -197,7 +211,7 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
         setIsSyncing(false);
       }
     },
-    [activeFamilyId, activeProfileId]
+    []
   );
 
   useEffect(() => {
@@ -229,10 +243,14 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
 
       unsubAuth = onAuthStateChanged(fb.auth, async (fbUser) => {
         setFirebaseUser(fbUser);
+        if (authFlowLockRef.current) {
+          setLoading(false);
+          return;
+        }
         if (fbUser) {
           const session: MobileSessionUser = {
             uid: fbUser.uid,
-            displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Usuário",
+            displayName: fbUser.displayName?.trim() || fbUser.email?.split("@")[0] || "Usuário",
             email: fbUser.email || "",
             isDemo: false
           };
@@ -266,16 +284,25 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
 
   const selectFamily = useCallback(
     (familyId: string) => {
+      const seq = ++familySwitchSeqRef.current;
+      activeFamilyIdRef.current = familyId;
+      activeProfileIdRef.current = null;
       setActiveFamilyId(familyId);
+      setProfiles([]);
+      setActiveProfileId(null);
       void repository.listProfiles(familyId).then((famProfiles) => {
+        if (familySwitchSeqRef.current !== seq) return;
         setProfiles(famProfiles);
-        setActiveProfileId(famProfiles[0]?.id ?? null);
+        const firstId = famProfiles[0]?.id ?? null;
+        activeProfileIdRef.current = firstId;
+        setActiveProfileId(firstId);
       });
     },
     [repository]
   );
 
   const selectProfile = useCallback((profileId: string) => {
+    activeProfileIdRef.current = profileId;
     setActiveProfileId(profileId);
   }, []);
 
@@ -290,19 +317,102 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string) => {
       if (!fb) throw new Error("Firebase não configurado neste ambiente.");
       await AsyncStorage.removeItem(DEMO_ACTIVE_KEY);
-      await signInWithEmailAndPassword(fb.auth, email, password);
+      authFlowLockRef.current = true;
+      try {
+        const cred = await signInWithEmailAndPassword(fb.auth, email.trim(), password);
+        setFirebaseUser(cred.user);
+        const session: MobileSessionUser = {
+          uid: cred.user.uid,
+          displayName: cred.user.displayName?.trim() || cred.user.email?.split("@")[0] || "Usuário",
+          email: cred.user.email || email.trim(),
+          isDemo: false
+        };
+        setUser(session);
+        setLoading(false);
+        const repo = new FirebaseHealthRepository(fb.db, fb.storage);
+        await loadFamiliesAndProfiles(session, repo);
+      } finally {
+        authFlowLockRef.current = false;
+      }
     },
-    [fb]
+    [fb, loadFamiliesAndProfiles]
   );
 
   const signUpWithEmail = useCallback(
     async (name: string, email: string, password: string) => {
       if (!fb) throw new Error("Firebase não configurado neste ambiente.");
       await AsyncStorage.removeItem(DEMO_ACTIVE_KEY);
-      const cred = await createUserWithEmailAndPassword(fb.auth, email, password);
-      await updateProfile(cred.user, { displayName: name });
+      const trimmedName = name.trim() || email.trim().split("@")[0] || "Usuário";
+      authFlowLockRef.current = true;
+      try {
+        const cred = await createUserWithEmailAndPassword(fb.auth, email.trim(), password);
+        await updateProfile(cred.user, { displayName: trimmedName });
+        setFirebaseUser(cred.user);
+        const session: MobileSessionUser = {
+          uid: cred.user.uid,
+          displayName: trimmedName,
+          email: cred.user.email || email.trim(),
+          isDemo: false
+        };
+        setUser(session);
+        setLoading(false);
+        const repo = new FirebaseHealthRepository(fb.db, fb.storage);
+        await loadFamiliesAndProfiles(session, repo);
+      } finally {
+        authFlowLockRef.current = false;
+      }
+    },
+    [fb, loadFamiliesAndProfiles]
+  );
+
+  const resetPassword = useCallback(
+    async (email: string) => {
+      if (!fb) throw new Error("Firebase não configurado neste ambiente.");
+      await sendPasswordResetEmail(fb.auth, email.trim());
     },
     [fb]
+  );
+
+  const deleteAccount = useCallback(
+    async (confirmation: string) => {
+      if (user?.isDemo) {
+        await AsyncStorage.multiRemove([DEMO_ACTIVE_KEY, DEMO_STORE_KEY]);
+        demoRepo.reset();
+        setUser(null);
+        setFamilies([]);
+        setProfiles([]);
+        setActiveFamilyId(null);
+        setActiveProfileId(null);
+        return;
+      }
+      if (!fb || !firebaseUser) {
+        throw new Error("Sessão autenticada não encontrada.");
+      }
+      const apiBase = (
+        process.env.EXPO_PUBLIC_API_BASE_URL || "https://saudefamiliarprd.vercel.app"
+      ).replace(/\/$/, "");
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch(`${apiBase}/api/account/delete`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ confirmation })
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || "Não foi possível excluir a conta.");
+      }
+      await signOut(fb.auth).catch(() => undefined);
+      setUser(null);
+      setFirebaseUser(null);
+      setFamilies([]);
+      setProfiles([]);
+      setActiveFamilyId(null);
+      setActiveProfileId(null);
+    },
+    [user, demoRepo, fb, firebaseUser]
   );
 
   const logout = useCallback(async () => {
@@ -380,6 +490,8 @@ export function MobileAppProvider({ children }: { children: React.ReactNode }) {
         enterDemoMode,
         signInWithEmail,
         signUpWithEmail,
+        resetPassword,
+        deleteAccount,
         logout
       }}
     >

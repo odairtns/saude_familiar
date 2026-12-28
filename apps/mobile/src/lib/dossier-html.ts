@@ -1,14 +1,17 @@
 import {
+  DEFAULT_DOSSIER_SECTIONS,
   NON_DIAGNOSTIC_DISCLAIMER,
   formatAgeLabel,
   formatDatePtBr,
   groupFamilyHistoryByKinship,
   type Appointment,
+  type DossierSectionSelection,
   type Exam,
   type ExamResult,
   type FamilyHistoryItem,
   type HealthProfile,
   type Medication,
+  type Professional,
   type SurgeryHospitalization,
   type Vaccine
 } from "@saude-familiar/core";
@@ -23,6 +26,8 @@ export interface MobileDossierData {
   appointments: Appointment[];
   surgeriesHospitalizations: SurgeryHospitalization[];
   familyHistory: FamilyHistoryItem[];
+  professionals?: Professional[];
+  sections?: DossierSectionSelection;
 }
 
 function escapeHtml(value: string): string {
@@ -34,11 +39,15 @@ function escapeHtml(value: string): string {
 }
 
 export function buildDossierHtml(data: MobileDossierData): string {
+  const sections: DossierSectionSelection = {
+    ...DEFAULT_DOSSIER_SECTIONS,
+    ...(data.sections ?? {})
+  };
   const activeMeds = data.medications.filter((m) => m.isActive);
   const groupedFh = groupFamilyHistoryByKinship(data.familyHistory);
 
   const perinatalBlock =
-    data.profile.showPerinatalInSummary && data.profile.perinatalHistory
+    sections.perinatal && data.profile.showPerinatalInSummary && data.profile.perinatalHistory
       ? `
         <section>
           <h2>Dados Gestacionais e Perinatais</h2>
@@ -63,7 +72,51 @@ export function buildDossierHtml(data: MobileDossierData): string {
             (m) =>
               `<li><strong>${escapeHtml(m.name)}</strong> — ${escapeHtml(m.dosage)} (${escapeHtml(m.frequency)})${
                 m.reason ? ` • Motivo: ${escapeHtml(m.reason)}` : ""
-              }${m.professionalName ? ` • Prescritor: ${escapeHtml(m.professionalName)}` : ""}</li>`
+              }${m.professionalName ? ` • Prescritor: ${escapeHtml(m.professionalName)}` : ""}${
+                m.sideEffects ? ` • Reação adversa: ${escapeHtml(m.sideEffects)}` : ""
+              }</li>`
+          )
+          .join("")}</ul>`;
+
+  const surgeriesHtml =
+    data.surgeriesHospitalizations.length === 0
+      ? "<p>Nenhuma cirurgia ou internação registrada.</p>"
+      : `<ul>${data.surgeriesHospitalizations
+          .map(
+            (sh) =>
+              `<li>${formatDatePtBr(sh.startDate)} — <strong>[${sh.type === "surgery" ? "Cirurgia" : "Internação"}] ${escapeHtml(sh.title)}</strong> (${escapeHtml(sh.hospital)}) — ${escapeHtml(sh.reason)}</li>`
+          )
+          .join("")}</ul>`;
+
+  const vaccinesHtml =
+    data.vaccines.length === 0
+      ? "<p>Nenhuma vacina registrada.</p>"
+      : `<ul>${data.vaccines
+          .slice(0, 10)
+          .map(
+            (v) =>
+              `<li><strong>${escapeHtml(v.name)}</strong> (${escapeHtml(v.dose)}) — Aplicada: ${formatDatePtBr(v.appliedDate)}${v.nextDoseDate ? ` • Próxima: ${formatDatePtBr(v.nextDoseDate)}` : ""}</li>`
+          )
+          .join("")}</ul>`;
+
+  const appointmentsHtml =
+    data.appointments.length === 0
+      ? "<p>Nenhuma consulta ou terapia registrada.</p>"
+      : `<ul>${data.appointments
+          .slice(0, 8)
+          .map(
+            (a) =>
+              `<li>${formatDatePtBr(a.startsAt)} — <strong>${escapeHtml(a.reason)}</strong>${a.professionalName ? ` (${escapeHtml(a.professionalName)})` : ""}${a.conductSummary ? ` • ${escapeHtml(a.conductSummary)}` : ""}</li>`
+          )
+          .join("")}</ul>`;
+
+  const professionalsHtml =
+    !data.professionals || data.professionals.length === 0
+      ? "<p>Nenhum especialista cadastrado.</p>"
+      : `<ul>${data.professionals
+          .map(
+            (p) =>
+              `<li><strong>${escapeHtml(p.name)}</strong> — ${escapeHtml(p.specialty)}${p.registryType && p.registryNumber ? ` (${escapeHtml(p.registryType)} ${escapeHtml(p.registryNumber)})` : ""}</li>`
           )
           .join("")}</ul>`;
 
@@ -127,20 +180,13 @@ export function buildDossierHtml(data: MobileDossierData): string {
 
   ${perinatalBlock}
 
-  <section>
-    <h2>Medicações em Uso</h2>
-    ${medsHtml}
-  </section>
-
-  <section>
-    <h2>Exames Recentes e Biomarcadores</h2>
-    ${examsHtml}
-  </section>
-
-  <section>
-    <h2>Histórico Familiar (Agrupado por Parentesco)</h2>
-    ${fhHtml}
-  </section>
+  ${sections.medications ? `<section><h2>Medicações em Uso</h2>${medsHtml}</section>` : ""}
+  ${sections.exams ? `<section><h2>Exames Recentes e Biomarcadores</h2>${examsHtml}</section>` : ""}
+  ${sections.surgeries ? `<section><h2>Cirurgias e Internações</h2>${surgeriesHtml}</section>` : ""}
+  ${sections.vaccines ? `<section><h2>Carteira de Vacinação</h2>${vaccinesHtml}</section>` : ""}
+  ${sections.appointments ? `<section><h2>Consultas e Terapias</h2>${appointmentsHtml}</section>` : ""}
+  ${sections.professionals && data.professionals && data.professionals.length > 0 ? `<section><h2>Especialistas e Equipe</h2>${professionalsHtml}</section>` : ""}
+  ${sections.familyHistory ? `<section><h2>Histórico Familiar (Agrupado por Parentesco)</h2>${fhHtml}</section>` : ""}
 
   <div class="disclaimer">${escapeHtml(NON_DIAGNOSTIC_DISCLAIMER)}</div>
 </body>

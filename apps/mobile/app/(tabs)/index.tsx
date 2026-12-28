@@ -83,14 +83,29 @@ export default function DashboardScreen() {
         {!activeProfile ? (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
             <Text style={[styles.cardTitle, { color: colors.text }]}>
-              Nenhum perfil cadastrado neste núcleo
+              Vamos começar! Cadastre o primeiro perfil de saúde
             </Text>
-            <Pressable
-              onPress={() => router.push("/more/profile" as never)}
-              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-            >
-              <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Criar Primeiro Perfil</Text>
-            </Pressable>
+            <Text style={{ fontSize: 12, color: colors.textMuted }}>
+              Você pode organizar só o seu histórico ou incluir filhos, pais idosos e familiares.
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+              <Pressable
+                onPress={() => router.push("/more/profile?preset=self" as never)}
+                style={[styles.primaryBtn, { backgroundColor: colors.primary, flex: 1 }]}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 12 }}>
+                  Meu perfil
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push("/more/profile?preset=dependent" as never)}
+                style={[styles.outlineBtn, { borderColor: colors.cardBorder, flex: 1 }]}
+              >
+                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>
+                  Familiar / Dependente
+                </Text>
+              </Pressable>
+            </View>
           </View>
         ) : (
           <>
@@ -155,6 +170,17 @@ export default function DashboardScreen() {
               )}
 
               <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+                {activeProfile.profileType === "child" && (
+                  <Pressable
+                    onPress={() => router.push("/more/vaccines" as never)}
+                    style={[styles.outlineBtn, { borderColor: colors.cardBorder, paddingHorizontal: 10 }]}
+                  >
+                    <Syringe size={15} color={colors.primary} />
+                    <Text style={{ color: colors.text, fontSize: 12, fontWeight: "600" }}>
+                      Vacinas
+                    </Text>
+                  </Pressable>
+                )}
                 <Pressable
                   onPress={() => router.push("/more/profile" as never)}
                   style={[styles.outlineBtn, { borderColor: colors.cardBorder, flex: 1 }]}
@@ -170,7 +196,7 @@ export default function DashboardScreen() {
                 >
                   <FileHeart size={15} color="#FFFFFF" />
                   <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>
-                    Dossiê PDF
+                    Resumo PDF
                   </Text>
                 </Pressable>
               </View>
@@ -242,9 +268,9 @@ export default function DashboardScreen() {
                 ]}
               >
                 <View style={styles.sectionTitleRow}>
-                  <TrendingUp size={16} color={colors.danger} />
+                  <TrendingUp size={16} color={outOfRange.length > 0 ? colors.danger : colors.success} />
                   <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
-                    Fora da Ref.
+                    Exames Alterados
                   </Text>
                 </View>
                 <Text
@@ -337,7 +363,7 @@ export default function DashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: 14, paddingBottom: 92, gap: 12 },
+  scroll: { padding: 14, paddingBottom: 124, gap: 12 },
   card: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 8 },
   cardTitle: { fontSize: 14, fontWeight: "700" },
   heroName: { fontSize: 20, fontWeight: "800" },
